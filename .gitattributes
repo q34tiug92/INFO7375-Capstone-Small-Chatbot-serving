@@ -1,1 +1,5 @@
 *.sh text eol=lf
+# Preserve the course inputs and the script hash used in experiment reports.
+scripts/break_scenarios.py text eol=lf
+load-test/*.yml text eol=lf
+load-test/prompts.csv text eol=lf

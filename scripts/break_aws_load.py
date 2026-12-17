@@ -11,7 +11,7 @@ import httpx
 import yaml
 
 
-COURSE = Path(__file__).resolve().parents[2] / "capstone-llm-serving-new" / "load-test"
+COURSE = Path(__file__).resolve().parents[1] / "load-test"
 PHASES = {"low": "load-test-containment.yml", "high": "load-test.yml"}
 USERS = 5
 

@@ -19,7 +19,7 @@ import httpx
 
 from run_local import ROOT, stack
 
-COURSE = ROOT.parent / "capstone-llm-serving-new" / "scripts" / "break_scenarios.py"
+COURSE = ROOT / "scripts" / "break_scenarios.py"
 HOST = "127.0.0.1:8000"
 URL = f"http://{HOST}/v1/chat"
 # The instructor's fictitious value. Never inherit an operator's secret or prompt.

@@ -115,7 +115,10 @@ services/inference/      llama.cpp image and entrypoint
 services/model_fetcher/  init container, S3 to task volume
 scripts/seed.py          upload a local model to the external S3 bucket
 scripts/measure_throughput.py  single-slot vs full-load tokens/s, Little's Law
+scripts/break_scenarios.py  original course scenarios A–F and traffic generators for B, C and D
+load-test/               original Artillery workloads and prompts.csv
 scripts/break_local*.py  local adapters for the course failure scenarios
+scripts/break_aws*.py    authenticated CloudFront experiments and metrics
 compose.local.yml        authenticated four-container local application
 tests/                   gateway, AWS adapter and CDK regression tests
 measurements/            local experiment results

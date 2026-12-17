@@ -78,7 +78,7 @@ S3 只参与模型启动。聊天请求始终经网关进入推理服务，网�
 | [网关依赖](services/gateway/requirements.txt) | Linux AMD64 镜像已构建和联调 | 后续按云端目标规格重测 |
 | [本地启动器](scripts/run_local.py) 与 [数据服务](scripts/local_services.py) | Docker 负责 Redis、DynamoDB Local，FastAPI 使用 `.design` | 保留全容器 Compose 作为可选路径 |
 | [CDK 入口](cdk/app.py) 与 [服务栈](cdk/stack.py) | [Cognito](cdk/chat_auth.py)、[数据与密钥](cdk/chat_data.py)、[HTTPS](cdk/https_endpoint.py)、[监控](cdk/monitoring.py) 已接入 | 按[部署手册](RUNBOOK.md#3-部署到-aws)准备外部输入并实测 |
-| [测量脚本](scripts/measure_throughput.py) | 支持 `--local-jwt`，独立机器身份，拒绝以缺失样本估算容量 | 将权限校验接入 [其他场景](../capstone-llm-serving-new/scripts/break_scenarios.py#L27) 和 Artillery |
+| [测量脚本](scripts/measure_throughput.py) | 支持 `--local-jwt` 和独立机器身份，拒绝以缺失样本估算容量。[故障实验](scripts/break_scenarios.py)通过本地和云端适配器附加令牌 | 直接运行 Artillery 时仍需配置认证 |
 
 
 ### 自己实现的模块
@@ -182,7 +182,7 @@ S3 只参与模型启动。聊天请求始终经网关进入推理服务，网�
 
 | 批次 | 可以分给谁 | 交付与验证 |
 |---|---|---|
-| 0 · 基线 | 部署与测试 | 以本目录为主，把 [load-test](../capstone-llm-serving-new/load-test/) 和 [break_scenarios.py](../capstone-llm-serving-new/scripts/break_scenarios.py) 复制到对应位置，保留已有 scripts。脚本依赖同级 `../cdk`。先保存原版实测结果 |
+| 0 · 基线 | 部署与测试 | 已纳入课程原版 [load-test](load-test/) 和 [break_scenarios.py](scripts/break_scenarios.py)。脚本的 `../cdk` 指向本仓库的 [cdk](cdk/) 目录。实验记录保留原脚本的 SHA-256 |
 | 1 · 网关骨架 | API 与推理 | 用本地测试 JWT 实现验签、权限与身份提取，定义错误格式并拆包。修 SSE 双终态，先用模拟上游验证 JSON、SSE、异常、断开和容器导入 |
 | 2 · 会话与容量 | 数据组、限流组可并行 | 会话与预算一组，Redis 配额和并发一组。测试越权、历史裁剪、重复提交、两网关竞争、网关崩溃回收 |
 | 3 · 集成 | 安全与部署 | 接入 Cognito 和 HTTPS，使用真实签发的令牌复测。集成过滤、持久化、超时和看板。以真实模型对照 A–D，保存配置、脱敏日志和客户端结果 |
@@ -202,9 +202,9 @@ S3 只参与模型启动。聊天请求始终经网关进入推理服务，网�
 
 ### 压测与容量验收
 
-**先准备身份。** [测量脚本](scripts/measure_throughput.py) 加 `--local-jwt` 后为每个槽分配一个独立机器身份。同一个机器客户端的 4 枚令牌只代表 1 个主体。[过载](../capstone-llm-serving-new/load-test/load-test.yml#L38)和[低负载](../capstone-llm-serving-new/load-test/load-test-containment.yml#L38)两份 Artillery 配置仍待适配。
+**先准备身份。** [测量脚本](scripts/measure_throughput.py) 加 `--local-jwt` 后为每个槽分配一个独立机器身份。同一个机器客户端的 4 枚令牌只代表 1 个主体。[过载](load-test/load-test.yml#L19)和[低负载](load-test/load-test-containment.yml#L19)两份 Artillery 配置保留课程原样。[云端回放器](scripts/break_aws_load.py)读取 YAML 和 [CSV](load-test/prompts.csv)，按实际到达频率轮换带令牌的身份。
 
-**分开测量认证和推理。** 在压测计时前取令牌，按身份缓存并在过期前更新，网关仍逐请求验签。[场景脚本的地址拼接](../capstone-llm-serving-new/scripts/break_scenarios.py#L107) 改为读取完整服务 URL，远端使用 HTTPS。[流式测试](../capstone-llm-serving-new/scripts/break_scenarios.py#L211) 先检查 HTTP 状态再解析 SSE，分别统计 401、403 和 429，避免把拒绝记成模型断流。
+**分开测量认证和推理。** 在压测计时前取令牌，按身份缓存并在过期前更新，网关仍逐请求验签。[课程原脚本](scripts/break_scenarios.py#L107)使用 HTTP 和 `ALB_DNS`。[本地适配器](scripts/break_local.py)限定回环地址，[云端适配器](scripts/break_aws_bcd.py)使用 CloudFront HTTPS 地址。评估流式响应时先检查 HTTP 状态再解析 SSE，分别统计 401、403 和 429，避免把拒绝记成模型断流。
 
 **本地验收记录**　[自动化回归](tests/) 默认执行 60 项核心用例，另有 219 项扩展用例。完整的 279 项保留了[验签](tests/test_cognito.py)、[数据连接](tests/test_aws_data.py)与[环境切换](tests/test_runtime.py)等专项检查。见[分组选取依据与运行方式](RUNBOOK.md#pytest-回归测试)。[双用户联调](scripts/test_local_isolation.py)中，Alice 与 Bob 并发续聊均召回本人的标签，各自保存四条消息。交叉读取、续聊和删除均被拒绝。
 
@@ -226,7 +226,7 @@ S3 只参与模型启动。聊天请求始终经网关进入推理服务，网�
 | C · 空闲超时 | 15 秒空闲超时，允许请求 512 tokens，对比流式与非流式 | 流式正常完成只有一次 done，异常只有 error，断流不能算成功。校验断开后名额回收、真实槽位回落 |
 | D · 提示注入 | 六组输入各测三次，记录泄漏、拦截和拒答 | 验证错误体，普通 400 不算安全拦截。检查所有已发片段、伪造历史和越权访问，配合跨块模拟流做回归 |
 
-扩容滞后与 thinking 模式是 [E、F 附加实验](../capstone-llm-serving-new/scripts/break_scenarios.py#L81)。本地测量见 [A、B、C、E、F 对照报告](measurements/local-break/RESULTS.md) 与 [D 安全实验](measurements/local-safety/RESULTS.md)。复测入口见 [RUNBOOK §2.5](RUNBOOK.md#25-本地故障实验)。
+扩容滞后与 thinking 模式是 [E、F 附加实验](scripts/break_scenarios.py#L81)。本地测量见 [A、B、C、E、F 对照报告](measurements/local-break/RESULTS.md) 与 [D 安全实验](measurements/local-safety/RESULTS.md)。复测入口见 [RUNBOOK §2.5](RUNBOOK.md#25-本地故障实验)。
 
 ### AWS 故障实验后的优先级
 

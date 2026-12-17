@@ -11,7 +11,7 @@ import pytest
 import break_aws_bcd as lab
 
 
-COURSE = Path(__file__).resolve().parents[2] / "capstone-llm-serving-new/scripts/break_scenarios.py"
+COURSE = Path(__file__).resolve().parents[1] / "scripts" / "break_scenarios.py"
 BASE = "https://dexample.cloudfront.net"
 TOKENS = [f"fixture-token-{n}" for n in range(1, 8)]
 ANSWER = "fixture-response-text"

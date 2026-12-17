@@ -6,9 +6,9 @@
 
 ## 如何复核
 
-- [原始 break_scenarios.py](../../../capstone-llm-serving-new/scripts/break_scenarios.py)保持不变。运行 [AWS 入口](../../scripts/break_aws.py)，用[适配器](../../scripts/break_aws_bcd.py)注入 Cognito 令牌后调用原始 `run_b`、`run_c`、`run_d`。A、E、F 由课程脚本提供配置和步骤，[回放器](../../scripts/break_aws_load.py)按原始 YAML 与 CSV 发送请求。每份记录都含课程脚本 SHA-256。见[复测步骤](../../RUNBOOK.md#云端故障实验-a-至-f)。
+- [原始 break_scenarios.py](../../scripts/break_scenarios.py)保持不变。运行 [AWS 入口](../../scripts/break_aws.py)，用[适配器](../../scripts/break_aws_bcd.py)注入 Cognito 令牌后调用原始 `run_b`、`run_c`、`run_d`。A、E、F 由课程脚本提供配置和步骤，[回放器](../../scripts/break_aws_load.py)按原始 YAML 与 CSV 发送请求。每份记录都含课程脚本 SHA-256。见[复测步骤](../../RUNBOOK.md#云端故障实验-a-至-f)。
 - 同一临时 CDK 栈切换单槽、长上下文、默认四槽、思考模式。每个推理任务 4 vCPU、8 GiB、4 线程，模型 Qwen3.5-2B-Q4_K_M，默认上下文总计 8192。启用 JWT、Redis 每身份并发 1、全局并发等于单任务槽数、DynamoDB 和输入输出安全过滤。所有入口都走 CloudFront 和私有 ALB。
-- 云端按课程 [低档](../../../capstone-llm-serving-new/load-test/load-test-containment.yml) 12 条 / 240 秒和[高档](../../../capstone-llm-serving-new/load-test/load-test.yml) 30 条 / 60 秒均匀发送。首条在开始时发出，最后一条分别在第 220、58 秒发出。输出最多 200 tokens，等待最后一个响应返回，不重试。5 个独立机器身份轮流发短问题。B 另有两个身份轮流发日志，减少输入额度干扰。
+- 云端按课程 [低档](../../load-test/load-test-containment.yml) 12 条 / 240 秒和[高档](../../load-test/load-test.yml) 30 条 / 60 秒均匀发送。首条在开始时发出，最后一条分别在第 220、58 秒发出。输出最多 200 tokens，等待最后一个响应返回，不重试。5 个独立机器身份轮流发短问题。B 另有两个身份轮流发日志，减少输入额度干扰。
 - 采用之前的 [Windows 原生本地记录](../local-break/RESULTS.md)和[安全记录](../local-safety/RESULTS.md)。本地 A、F 低档 0.5 请求/s，A、E 高档 1.5 请求/s，B 短问题 1 请求/s。AWS 低档与高档仅为 0.05、0.5 请求/s。本地按更高的实测容量校准。因此比较故障表现，不能将两边的通过率直接当作相同负载下的性能比。
 - 正常请求以非空正文且未被过滤为交付，SSE 还要求唯一 `done`、无错误。没有评价回答是否语义完整。分位数与本地同用最近秩，小样本 P99 相当于最大值。非流式请求的首 token 由网关记录，用户要到整包返回后才能看见内容。16-token 预热不纳入正式统计。
 - [CloudWatch 记录](observations.json)来自[日志和指标采集器](../../scripts/break_aws_metrics.py)，用 AWS 响应时间估算本机时钟偏差。接纳后才有 `request_complete`，网关记录的取消状态为 499。客户端仍以实收 HTTP 状态统计。用户被拒或输入被拦截时通常没有完成日志。采样空白不算零，指标只用于本次窗口。未保存问题、答案、令牌或用户标识。

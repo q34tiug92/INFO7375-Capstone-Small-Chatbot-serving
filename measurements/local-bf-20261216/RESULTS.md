@@ -6,8 +6,8 @@
 
 ## 测量方法
 
-- [老师的脚本](../../../capstone-llm-serving-new/scripts/break_scenarios.py)与原先本地基线及所有本轮记录的 SHA-256 一致。[本地入口](../../scripts/break_local.py)调用原始 `run_b()`，仅适配本机 URL、JWT 和计时。F 在原脚本中只有配置和实验步骤，按 `enable_thinking=true` 配置，用[本地回放器](../../scripts/break_local_load.py)顺序读取[课程 CSV](../../../capstone-llm-serving-new/load-test/prompts.csv)。全程未在 AWS 上执行实验。
-- [低档 YAML](../../../capstone-llm-serving-new/load-test/load-test-containment.yml)的实际值为 240 秒内发送 12 条。对照组沿用旧本地实验的加速节奏。所有短请求上限均为 200 tokens。每个用户并发 1，全局最多 4，启用 JWT、Redis、会话存储与双层过滤。
+- [老师的脚本](../../scripts/break_scenarios.py)与原先本地基线及所有本轮记录的 SHA-256 一致。[本地入口](../../scripts/break_local.py)调用原始 `run_b()`，仅适配本机 URL、JWT 和计时。F 在原脚本中只有配置和实验步骤，按 `enable_thinking=true` 配置，用[本地回放器](../../scripts/break_local_load.py)顺序读取[课程 CSV](../../load-test/prompts.csv)。全程未在 AWS 上执行实验。
+- [低档 YAML](../../load-test/load-test-containment.yml)的实际值为 240 秒内发送 12 条。对照组沿用旧本地实验的加速节奏。所有短请求上限均为 200 tokens。每个用户并发 1，全局最多 4，启用 JWT、Redis、会话存储与双层过滤。
 - 延迟使用最近秩，只统计有正文且未被阻止的响应。SSE 还要求唯一 `done`，首字按客户端首次收到非空正文记录。JSON 的首 token 由网关记录，客户端只有整包完成后才能阅读。每约 0.2 秒采样模型忙槽与排队数，可能漏掉瞬时峰值。所有计数排除预热及单独的边界检查。
 - [实现说明](../../ARCHITECTURE.md#长输入与思考预算的本地实现)与[复测命令](../../RUNBOOK.md#b-与-f-的本地复测)。根目录数据来自中间对照，`final/` 是本机加速复测，`course/` 是按 YAML 原速的最终验收。记录只保留统计、配置、状态和时间。
 

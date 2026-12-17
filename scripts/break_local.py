@@ -23,8 +23,8 @@ import yaml
 from local_services import local_redis
 from run_local import ROOT, stack
 
-COURSE = ROOT.parent / "capstone-llm-serving-new"
-SCRIPT = COURSE / "scripts" / "break_scenarios.py"
+SCRIPT = ROOT / "scripts" / "break_scenarios.py"
+WORKLOAD = ROOT / "load-test"
 CHAT = "http://127.0.0.1:8000/v1/chat"
 MODEL = "http://127.0.0.1:8080"
 REPORTS = ROOT / "measurements" / "local-break"
@@ -35,11 +35,11 @@ def load_course():
     spec = importlib.util.spec_from_file_location("teacher_break", SCRIPT)
     teacher = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(teacher)
-    with (COURSE / "load-test/prompts.csv").open(encoding="utf-8-sig", newline="") as f:
+    with (WORKLOAD / "prompts.csv").open(encoding="utf-8-sig", newline="") as f:
         prompts = [row["prompt"] for row in csv.DictReader(f)]
     phases = {}
     for name in ("load-test-containment.yml", "load-test.yml"):
-        doc = yaml.safe_load((COURSE / "load-test" / name).read_text(encoding="utf-8"))
+        doc = yaml.safe_load((WORKLOAD / name).read_text(encoding="utf-8"))
         phase, = doc["config"]["phases"]
         body = doc["scenarios"][0]["flow"][0]["post"]["json"]
         if body["max_tokens"] != 200 or body["stream"]:

@@ -21,7 +21,7 @@ import break_aws_bcd as generators
 import break_aws_load as short
 import measure_aws
 
-COURSE = short.COURSE.parent / "scripts" / "break_scenarios.py"
+COURSE = Path(__file__).resolve().with_name("break_scenarios.py")
 TRIALS = ("A1-low", "A1-high", "A4-low", "A4-high", "B", "B-cache", "C", "D", "E", "F")
 
 

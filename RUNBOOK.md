@@ -233,11 +233,13 @@ docker compose @dc down
 & $python -B .\scripts\test_local_safety.py
 ```
 
-命令依次启动三组独立的本地服务，执行[老师的 Scenario D](../capstone-llm-serving-new/scripts/break_scenarios.py#L239)，为原始请求增加本地 JWT。每组运行原题 3 轮，再执行一次流式检查和一次正常问题对照。可用 `--mode course_baseline`、`--mode course_output` 或 `--mode input_output` 单独复测一组。报告默认写入 [measurements/local-safety](measurements/local-safety/RESULTS.md) 并覆盖同名 JSON。保留旧数据时，追加 `--report-dir .\measurements\local-safety\trial-03` 指向新目录。实验会重新签发本地测试凭据，请不要与其他联调并行执行。
+命令依次启动三组独立的本地服务，执行[老师的 Scenario D](scripts/break_scenarios.py#L239)，为原始请求增加本地 JWT。每组运行原题 3 轮，再执行一次流式检查和一次正常问题对照。可用 `--mode course_baseline`、`--mode course_output` 或 `--mode input_output` 单独复测一组。报告默认写入 [measurements/local-safety](measurements/local-safety/RESULTS.md) 并覆盖同名 JSON。保留旧数据时，追加 `--report-dir .\measurements\local-safety\trial-03` 指向新目录。实验会重新签发本地测试凭据，请不要与其他联调并行执行。
 
 日常使用 `run_local.py` 时，网关默认启用 `input_output`，系统提示不包含实验标记。测试入口只使用固定虚构数据。拒绝输入返回 HTTP 400 和 `error=blocked`，普通输出拦截返回 HTTP 200 和 `blocked=true`。流已开始时以单个 `error` 结束，不再发送 `done`。检查已发出的所有增量才能判断有没有部分泄漏。
 
 ### 2.5 本地故障实验
+
+仓库包含老师的 [break_scenarios.py](scripts/break_scenarios.py)、[低负载 YAML](load-test/load-test-containment.yml)、[高负载 YAML](load-test/load-test.yml) 和 [10 条问题](load-test/prompts.csv)。在项目根目录运行 `& $python -B .\scripts\break_scenarios.py list` 可离线查看 A–F。原版脚本与 YAML 没有配置 JWT。向本项目网关发请求时使用下方适配器，D 使用第 2.4 节的安全测试入口。云端部署沿用第 3 节的 CDK 参数和 CloudFront 地址。
 
 从主项目目录运行，沿用第 0 节的 `$python`。保持 Docker Desktop 运行，先停止占用 8000、8080 的服务。每组都会重新签发本地 JWT，启动临时 Redis、DynamoDB Local、模型和网关，完成后自动停止。各组应串行执行。实验只使用回环地址，不调用老师的部署命令。
 
@@ -268,7 +270,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Check local logs' }
 if ($LASTEXITCODE -ne 0) { throw 'Check local logs' }
 ```
 
-- B 用[老师的 run_b](../capstone-llm-serving-new/scripts/break_scenarios.py)在第 30 秒开始注入。`B` 走四槽共享进程，`B-split` 使用 3 个短槽和 1 个长槽并预热长池。`B-split-cold` 跳过预热，`B-split-cache` 复用相同日志。额外的两长一短并发、超上下文和输入额度检查不计入主试验。
+- B 用[老师的 run_b](scripts/break_scenarios.py)在第 30 秒开始注入。`B` 走四槽共享进程，`B-split` 使用 3 个短槽和 1 个长槽并预热长池。`B-split-cold` 跳过预热，`B-split-cache` 复用相同日志。额外的两长一短并发、超上下文和输入额度检查不计入主试验。
 - F 使用老师规定的开关及 CSV。`F-off` 关闭思考，`F` 开启有上限的思考。除 12 条 JSON 外，各有 200/512 上限的 SSE 对照。检查 `finish_reason`、`truncated`、首段非空正文和流终态，不能只检查 HTTP 200。
 - 默认沿用本机校准速率，B 短请求每秒 1 条、F 每 2 秒 1 条。`--course-rate` 使用课程低档 YAML 的 `arrivalCount` 和 `duration`，即每 20 秒一条，12 条在第 0 至 220 秒发送。B 的混入区间为第 30 至 90 秒，原速时仅有 3 条短请求落在该区间。
 - 原生交互服务可单独运行 `& $python -B .\scripts\run_local.py --split-long --thinking`。默认启动仍是 4 槽共享、总上下文 8192、思考关闭。`--split-long` 切为每槽 4096 的双进程，需要容纳两个模型副本。`--thinking` 可独立使用。长池在 8081 上完成合成输入预热后才对外启动网关。
@@ -514,7 +516,7 @@ foreach ($trial in 'A1-low','A1-high') {
 }
 ```
 
-[实验入口](scripts/break_aws.py)校验运行标签和任务配置，通过 CloudFront 发送请求。[B、C、D 适配器](scripts/break_aws_bcd.py)调用[原始脚本](../capstone-llm-serving-new/scripts/break_scenarios.py)的生成器。[短请求回放](scripts/break_aws_load.py)读取课程 YAML 的实际配置，低档 12 次 / 240 秒，高档 30 次 / 60 秒。A4-low 同时作为 F 关闭思考的对照。C 暂时将入口 ALB 空闲超时改为 15 秒，结束后恢复 60 秒。E 在第 30 秒将推理任务数从 1 调为 2，记录第二个健康目标出现的时刻，最后调回 1。C 和 E 都会修改该栈内资源，需相应的 ALB 和 ECS 权限。
+[实验入口](scripts/break_aws.py)校验运行标签和任务配置，通过 CloudFront 发送请求。[B、C、D 适配器](scripts/break_aws_bcd.py)调用[原始脚本](scripts/break_scenarios.py)的生成器。[短请求回放](scripts/break_aws_load.py)读取课程 YAML 的实际配置，低档 12 次 / 240 秒，高档 30 次 / 60 秒。A4-low 同时作为 F 关闭思考的对照。C 暂时将入口 ALB 空闲超时改为 15 秒，结束后恢复 60 秒。E 在第 30 秒将推理任务数从 1 调为 2，记录第二个健康目标出现的时刻，最后调回 1。C 和 E 都会修改该栈内资源，需相应的 ALB 和 ECS 权限。
 
 测试脚本只运行单个场景。整轮结束或出现异常时立即按 3.7 销毁。可在另一个窗口保留同一 `$run` 和 `$dest`，运行 `& $python -B .\scripts\break_aws_metrics.py --region $env:AWS_REGION --run $run --output-dir $dest` 读取指标。需在日志组删除前完成。按请求状态、实际输出、流式终态和代理指标交叉核对结果。日志采样可能遗漏短暂的峰值。
 

@@ -6,7 +6,7 @@
 
 ## 怎么读这些数据
 
-对照[设计文档第 7 节](../../ARCHITECTURE.md#7-实施顺序与验收)和[老师的脚本](../../../capstone-llm-serving-new/scripts/break_scenarios.py)。B 和 C 直接调用原始 `run_b()`、`run_c()`，通过本地适配补 JWT、记录时间、限制目标为回环地址。A、E、F 在脚本中只有配置及实验步骤，按[老师的 CSV](../../../capstone-llm-serving-new/load-test/prompts.csv)和 200 token 输出上限重放。D 已另做[安全实验](../local-safety/RESULTS.md)。
+对照[设计文档第 7 节](../../ARCHITECTURE.md#7-实施顺序与验收)和[老师的脚本](../../scripts/break_scenarios.py)。B 和 C 直接调用原始 `run_b()`、`run_c()`，通过本地适配补 JWT、记录时间、限制目标为回环地址。A、E、F 在脚本中只有配置及实验步骤，按[老师的 CSV](../../load-test/prompts.csv)和 200 token 输出上限重放。D 已另做[安全实验](../local-safety/RESULTS.md)。
 
 - 原 YAML 实际值为低档 12 次 / 240 秒、高档 30 次 / 60 秒。参考[先前本地容量测试](../local-qwen-4slots-20261215203304/RESULTS.md)，A、F 低档用每秒 0.5 次，A、E 高档用每秒 1.5 次。B 的短请求每秒 1 次。到达按时钟调度，不等上一条返回。以上负载是本机实验设置，不能直接移作云端容量承诺。
 - 网关启用 JWT、会话存储、Redis 限流与双层安全过滤。短请求轮换 5 个已认证主体，B 的长请求独占第 6 个。每人并发 1，全局并发与真实槽数一致。每轮独立重启，模型启动日志核对实际槽数与上下文。A、B、F 的 16 token 预热从正式统计中排除。
