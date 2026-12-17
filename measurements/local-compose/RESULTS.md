@@ -1,31 +1,31 @@
-# 全容器运行与环境切换验证
+# Verifying Docker Compose and the local and AWS configurations
 
-2026-12-16 · Windows · Docker Desktop Linux AMD64 · 宿主机 `.design` Python 3.13.1 · 容器 Python 3.12.16
+2026-12-16 · Windows · Docker Desktop for Linux AMD64 · Host Python 3.13.1 in `.design` · Container Python 3.12.16
 
-本轮在同一台机器上实测了原生和全容器两种本地启动方式。AWS 模式仅做离线验证。没有创建云资源、上传模型或使用真实 Cognito 令牌。复测步骤见 [RUNBOOK 2.3](../../RUNBOOK.md#23-可选的全-docker-测试) 与 [2.6](../../RUNBOOK.md#26-网关环境配置)。
+This test used the same machine for the native setup and the fully containerized setup. The AWS checks ran offline. We created no cloud resources, uploaded no model, and used no real Cognito tokens. See [RUNBOOK §2.3](../../RUNBOOK.md#23-run-all-four-services-in-docker) and [§2.6](../../RUNBOOK.md#26-configure-the-gateway-environment) to repeat the checks.
 
-## 全容器联调
+## Integration tests with all four services in Docker
 
-- 使用本地 Qwen3.5-2B-Q4_K_M GGUF 和固定推理镜像 `server-b12973`。本次从模型加载到监听约 74.8 秒，日志确认 4 个槽，每槽 2048 tokens。Redis 和 DynamoDB Local 均在 Docker 中运行。
-- Gateway、推理、Redis、DynamoDB Local 四个健康检查通过。仅发布 `127.0.0.1:8000`。在网关容器中对模型发送不带密钥的请求，得到 401。网关调试接口返回 404，输入过滤测试返回 400 和 `blocked`。
-- [双用户脚本](../../scripts/test_local_isolation.py)验证匿名访问 401、只读身份发言 403。两名用户均成功建立普通对话，随后并发 SSE 续聊，各自只收到一次 `done`，都正确召回本人的测试标签。每个会话保存 4 条消息。交叉读取、JSON 续聊、SSE 续聊、删除都返回 404。本人删除后确认记录消失。
-- 单独重启 Gateway 后，原有会话仍能由本人读取，另一用户仍得到 404。一个用户已有活跃流时再发请求得到 `429 user_busy`，断流后重新请求成功。这里的数据容器在重启期间保持运行，整套 Compose 关闭后内存数据会清空。
-- ModelFetcher 镜像构建成功。另在禁用网络的临时容器中，以模拟 S3 返回的 15 字节夹具验证写入临时文件、原子改名与同大小文件跳过逻辑。实际推理使用挂载的 1.28 GB GGUF，未测试 S3 的权限、传输速度或真实冷启动。
+- We used the local Qwen3.5-2B-Q4_K_M GGUF with the pinned inference image `server-b12973`. The server began listening about 74.8 seconds after model loading started. The logs confirmed 4 slots with 2048 tokens each. Redis and DynamoDB Local both ran in Docker.
+- The gateway, inference service, Redis, and DynamoDB Local passed their health checks. The only published address was `127.0.0.1:8000`. A request from the gateway container to the model without an API key returned 401. The gateway debug endpoint returned 404. The input filter test returned 400 with `blocked`.
+- The [two-user test](../../scripts/test_local_isolation.py) verified that anonymous requests returned 401 and a read-only user attempting to send a message received 403. Both users started a conversation with a non-streaming request, then continued concurrently over SSE. Each stream returned exactly one `done` event and recalled the correct user's test label. Each conversation stored 4 messages. Attempts to read, continue via JSON or SSE, or delete the other user's conversation all returned 404. Each owner successfully deleted their own conversation and verified it was gone.
+- After restarting only the gateway, the owner could still read the existing conversation and the other user still received 404. A second request from a user with an active stream returned `429 user_busy`. A retry after disconnecting succeeded. The data containers kept running while the gateway restarted. Shutting down the whole Compose stack clears the in-memory data.
+- The ModelFetcher image built successfully. In a separate disposable container with networking disabled, a 15-byte mock S3 object verified temporary file writes, atomic renaming, and skipping an existing file of the same size. Inference used the mounted 1.28 GB GGUF. S3 permissions, transfer speed, and real cloud cold starts were outside the scope of this test.
 
-## CPU 推理抽测
+## CPU inference spot check
 
-执行[测量脚本](../../scripts/measure_throughput.py)，1 条预热不纳入统计。每条正式请求均生成 200 tokens。并发使用 4 个独立 JWT 身份。
+The [benchmark](../../scripts/measure_throughput.py) excluded 1 warm-up request. Every measured request generated 200 tokens. The concurrent test used 4 independent JWT identities.
 
-| 模式 | 成功 | 首 token 中位数 | 完整响应中位数 | 每请求生成速度中位数 |
+| Mode | Successful | Median time to first token | Median time to full response | Median generation rate per request |
 |---|---:|---:|---:|---:|
-| 串行 | 3/3 | 83 ms | 10.3 s | 21.3 tokens/s |
-| 4 并发 | 4/4 | 722 ms | 15.9 s | 14.5 tokens/s |
+| Sequential | 3/3 | 83 ms | 10.3 s | 21.3 tokens/s |
+| 4 concurrent | 4/4 | 722 ms | 15.9 s | 14.5 tokens/s |
 
-四并发整批吞吐 50.3 tokens/s。用 4 除以 15.9 秒得到约 0.25 请求/秒，仅是短批次估计。没有对本轮容器版做固定到达率的持续压测。不能直接套用[此前原生模型的容量](../local-qwen-4slots-20261215203304/RESULTS.md)，也不能将本机容器数据作为 Fargate 结果。
+The concurrent batch achieved 50.3 tokens/s in aggregate. Dividing 4 by 15.9 seconds gives a short-batch estimate of about 0.25 requests/s. This run did not test sustained traffic at a fixed arrival rate. The [earlier native capacity measurements](../local-qwen-4slots-20261215203304/RESULTS.md) describe a different setup, and local container results cannot establish Fargate capacity.
 
-## 双环境验证
+## Verification in both modes
 
-- `local` 分支在 Docker 和原生启动器上分别完成双用户测试。
-- `aws` 分支在禁网 Gateway 镜像中通过模拟连接启动。单元和集成测试使用临时 RSA 密钥、模拟 JWKS、Moto DynamoDB、真实本地 Redis 与模拟推理。验证了本地签发令牌不能用于 AWS 分支、密钥轮换、身份隔离、只使用预建表、Redis TLS 参数、失败时拒绝启动及连接回收。
-- `.design` 的 139 项回归测试全部通过。Starlette 提示当前 TestClient 使用的 httpx 接口将弃用。
-- 下一阶段需完成 CDK 配置、真实用户池签发、私网 Redis TLS、任务角色读写、HTTPS 和云端测量。当前课程 CDK 缺少上述依赖。
+- The `local` configuration passed the two-user test in Docker and with the native launcher.
+- The `aws` configuration started with mock connections in a gateway container with networking disabled. Unit and integration tests used temporary RSA keys, mock JWKS responses, Moto DynamoDB, real local Redis, and simulated inference. They verified rejection of locally issued tokens in AWS mode, key rotation, identity isolation, use of pre-provisioned tables only, Redis TLS settings, startup refusal on failure, and connection cleanup.
+- All 139 regression tests passed in `.design`. Starlette warned that the httpx interface used by TestClient was deprecated.
+- At the time of this run, the course CDK stack lacked the dependencies for the next phase. Work still to do included completing the CDK configuration, obtaining tokens from a real user pool, testing Redis TLS on the private network, verifying reads and writes with task roles, configuring HTTPS, and measuring cloud performance.

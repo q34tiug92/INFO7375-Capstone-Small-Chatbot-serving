@@ -1,109 +1,109 @@
-# Qwen3.5-2B 本地故障实验
+# Local failure experiments with Qwen3.5-2B
 
-2026-12-16 · Windows · `.design` · Qwen3.5-2B Q4_K_M · 原生 llama-server · FastAPI · Redis 与 DynamoDB Local
+2026-12-16 · Windows · `.design` · Qwen3.5-2B Q4_K_M · Native llama-server · FastAPI · Redis and DynamoDB Local
 
-**优先处理两件事**　保留默认关闭思考的设置，解决思考耗尽预算却没有正文的问题。接着按输入成本保护短请求，验证同一批次内长输入对延迟和交付率的影响。四槽准入已抑制模型排队，仍需改善拒绝后的重试提示。详见[设计文档中的改进优先级](../../ARCHITECTURE.md#本机实验后的改进优先级)和[复测步骤](../../RUNBOOK.md#25-本地故障实验)。
+**Priorities identified in this run.** Keep thinking off by default and address the cases where reasoning consumes the entire output budget without producing visible text. Then protect short requests based on input processing cost and measure how long prompts in the same batch affect latency and delivery. Admission control for four slots already kept the model queue down. Rejected requests still needed better guidance on when to retry. See [priorities in the design document](../../ARCHITECTURE.md#priorities-after-the-local-experiments) and [retest instructions](../../RUNBOOK.md#25-run-local-fault-experiments).
 
-## 怎么读这些数据
+## Interpreting the data
 
-对照[设计文档第 7 节](../../ARCHITECTURE.md#7-实施顺序与验收)和[老师的脚本](../../scripts/break_scenarios.py)。B 和 C 直接调用原始 `run_b()`、`run_c()`，通过本地适配补 JWT、记录时间、限制目标为回环地址。A、E、F 在脚本中只有配置及实验步骤，按[老师的 CSV](../../load-test/prompts.csv)和 200 token 输出上限重放。D 已另做[安全实验](../local-safety/RESULTS.md)。
+See [section 7 of the design document](../../ARCHITECTURE.md#7-implementation-and-acceptance-tests) and the [instructor's script](../../scripts/break_scenarios.py). Scenarios B and C called the original `run_b()` and `run_c()` functions. A local adapter attached JWTs, recorded timings, and restricted targets to loopback addresses. For A, E, and F the script provides only settings and instructions. We replayed the [course CSV](../../load-test/prompts.csv) with a 200-token output limit. We ran D as a [separate safety experiment](../local-safety/RESULTS.md).
 
-- 原 YAML 实际值为低档 12 次 / 240 秒、高档 30 次 / 60 秒。参考[先前本地容量测试](../local-qwen-4slots-20261215203304/RESULTS.md)，A、F 低档用每秒 0.5 次，A、E 高档用每秒 1.5 次。B 的短请求每秒 1 次。到达按时钟调度，不等上一条返回。以上负载是本机实验设置，不能直接移作云端容量承诺。
-- 网关启用 JWT、会话存储、Redis 限流与双层安全过滤。短请求轮换 5 个已认证主体，B 的长请求独占第 6 个。每人并发 1，全局并发与真实槽数一致。每轮独立重启，模型启动日志核对实际槽数与上下文。A、B、F 的 16 token 预热从正式统计中排除。
-- **交付成功**要求普通响应有非空正文且未被阻断。流式还需恰好一个最终 `done`，没有 `error`。没有检查答案的语义完整性。延迟只对成功样本按最近秩统计，另列拒绝和错误。首 token 时间（TTFT）包括网关处理和模型等待，可能包含隐藏思考。JSON 用户要等完整回答。少于 100 个样本时，P99 是该组最大值。
-- A、B、F 约每 0.2 秒从受保护的模型端口采样忙槽和排队数，峰值可能漏掉短事件。CPU 秒是 Windows 推理进程消耗的处理器时间。每次采样都在同一台机器上，软件缓存、并发和随机采样均可能影响结果。仅保留状态、计数和时间，原始问题、回答、思考和凭据不进入报告。
+- The original YAML specifies 12 arrivals in 240 seconds at low load and 30 in 60 seconds at high load. Based on [earlier local capacity tests](../local-qwen-4slots-20261215203304/RESULTS.md), we used 0.5 requests/s for A and F at low load, 1.5 requests/s for A and E at high load, and 1 short request/s for B. We scheduled arrivals by the clock, independently of previous responses. These local test rates cannot establish cloud capacity.
+- The gateway used JWT authentication, conversation storage, Redis rate limiting, and both input and output filters. Short requests rotated across 5 authenticated identities. A 6th identity handled long requests in B. Each identity could have 1 active request, and the global limit matched the actual slot count. We restarted the stack for each run and verified slot counts and context sizes in the model startup logs. The statistics for A, B, and F exclude the 16-token warm-ups.
+- **Successful delivery** required nonempty, unblocked answer text. A stream also had to end with exactly one `done` event and no `error`. We did not evaluate semantic completeness. We computed latency percentiles by nearest rank for successful deliveries only and counted rejections and errors separately. Time to first token (TTFT) includes gateway processing and model wait time and may reflect hidden reasoning. JSON clients wait for the entire response. With fewer than 100 samples, P99 is the group maximum.
+- For A, B, and F, we sampled busy slots and queued requests through the protected model port about every 0.2 seconds. Sampling may miss brief peaks. CPU seconds measure processor time consumed by the Windows inference process. All measurements ran on the same machine, where software caches, concurrency, and random sampling can affect the results. Reports contain status values, counts, and timings. They exclude raw prompts, answers, reasoning text, and credentials.
 
-## A · 槽位耗尽
+## A · Slot exhaustion
 
-[单槽记录](A1.json)与[四槽记录](A4.json)均使用总上下文 8192。低档在 24 秒内发送 12 条，高档在 20 秒内发送 30 条。直连组使用本机推理密钥，通过流式接口读取模型首个正文与完整结果，观察允许排队时的表现。网关组使用老师要求的非流式请求，TTFT 来自网关，整包时间由客户端记录。直连对照不含网关开销，也没有复刻原版 ALB。两组均等到请求结束后再统计。
+The [one-slot run](A1.json) and [four-slot run](A4.json) both used a total context of 8192 tokens. We sent 12 requests in 24 seconds at low load and 30 in 20 seconds at high load. To observe behavior with queuing enabled, the direct client authenticated with the local inference key and streamed responses to measure time to first visible text and time to completion. The gateway tests used the course's non-streaming requests. The gateway recorded TTFT, and the client measured full response time. The direct comparison excluded gateway overhead and did not reproduce the original ALB. Both groups waited for every submitted request to finish before calculating results.
 
-| 负载及路径 | 最终交付 | 429 | 最高等待数 | TTFT P99 | 整包 P95 | 每请求生成速度中位数 | 进程 CPU 秒 / 墙钟秒 |
+| Load and route | Eventually delivered | 429 | Peak queue | TTFT P99 | Full response P95 | Median generation rate per request | Process CPU seconds / wall-clock second |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 1 槽，低档网关 | 12/12 | 0 | 0 | 67 ms | 1.55 s | 138 tok/s | 0.49 |
-| 4 槽，低档网关 | 12/12 | 0 | 0 | 61 ms | 1.59 s | 137 tok/s | 0.51 |
-| 1 槽，高档直连 | 30/30 | — | 16 | 23.51 s | 24.13 s | 136 tok/s | 0.69 |
-| 1 槽，高档网关 | 10/30 | 20 | 0 | 74 ms | 1.62 s | 135 tok/s | 0.52 |
-| 4 槽，高档直连 | 30/30 | — | 4 | 2.62 s | 5.94 s | 67 tok/s | 0.68 |
-| 4 槽，高档网关 | 24/30 | 6 | 0 | 124 ms | 3.37 s | 64 tok/s | 0.70 |
+| 1 slot, low load, gateway | 12/12 | 0 | 0 | 67 ms | 1.55 s | 138 tok/s | 0.49 |
+| 4 slots, low load, gateway | 12/12 | 0 | 0 | 61 ms | 1.59 s | 137 tok/s | 0.51 |
+| 1 slot, high load, direct | 30/30 | — | 16 | 23.51 s | 24.13 s | 136 tok/s | 0.69 |
+| 1 slot, high load, gateway | 10/30 | 20 | 0 | 74 ms | 1.62 s | 135 tok/s | 0.52 |
+| 4 slots, high load, direct | 30/30 | — | 4 | 2.62 s | 5.94 s | 67 tok/s | 0.68 |
+| 4 slots, high load, gateway | 24/30 | 6 | 0 | 124 ms | 3.37 s | 64 tok/s | 0.70 |
 
-**排队与交付的取舍**　单槽直连高压时，生成速度与低档接近，但 20 秒发送窗口内只完成 13 条，全部 30 条耗时 44.34 秒。四槽直连在窗口内完成 23 条，全部耗时 25.22 秒。进程平均 CPU 占用相近，每个请求的生成速度下降，但批次更快完成。CPU 指标不包括 GPU 时间。
+**Queuing and delivery trade-offs.** At high load, the direct one-slot test maintained a generation rate close to that at low load. Only 13 requests finished in the 20-second sending window, and all 30 took 44.34 seconds. With four slots, 23 direct requests finished inside the window and the whole batch took 25.22 seconds. Average process CPU usage was similar. Individual requests generated tokens more slowly, but the batch finished sooner. The CPU metric excludes GPU time.
 
-单槽网关的 20 次拒绝均为 `capacity`。四槽网关的 6 次为 5 次 `capacity`、1 次 `user_busy`。两组的拒绝 P95 分别是 12.9 和 14.2 ms，所有拒绝都给出 15 秒的 `Retry-After`。无 504。四槽网关在窗口内完成 20 条，最后一条在 21.68 秒时完成。准入压低了已接纳请求的等待时间，同时舍弃了部分请求。不能将 24/20 当作本轮可持续速率。
+All 20 rejections from the one-slot gateway reported `capacity`. Of the 6 rejections from the four-slot gateway, 5 reported `capacity` and 1 reported `user_busy`. Rejection P95 was 12.9 and 14.2 ms, respectively. Every rejection returned a `Retry-After` of 15 seconds. There were no 504 responses. The four-slot gateway completed 20 requests during the sending window, with the last response finishing at 21.68 seconds. Admission control reduced wait times for admitted requests by rejecting some arrivals. Dividing 24/20 would overstate what this trial established about sustained capacity.
 
-## B · 长输入对短请求的影响
+## B · Effect of long prompts on short requests
 
-总上下文 16384，4 槽，每槽 4096。开始 30 秒仅发短请求，之后 60 秒继续发短请求，并用老师的 150 行日志每 10 秒注入 1 条长请求。以**发起时间**分组，边界前的在途请求可能跨入下一阶段。
+The total context was 16384 tokens across 4 slots, or 4096 per slot. We sent only short requests for the first 30 seconds. For the next 60 seconds, short requests continued while the instructor's generator added 1 long request containing a 150-line log every 10 seconds. We grouped requests by **start time**. Requests already in flight at a phase boundary could continue into the next phase.
 
-| 试验 | 短请求交付 | 整包 P50 / P95 | 首 token P99 | 长请求交付 |
+| Trial | Short requests delivered | Short full response P50 / P95 | Short TTFT P99 | Long requests delivered |
 |---|---:|---:|---:|---:|
-| [首次，不同日志](B.json) · 混入前 | 30/30 | 2.50 / 2.67 秒 | 126 ms | — |
-| 同轮 · 混入后 | 40/60 | 2.38 / 2.96 秒 | 19364 ms | 4/6 |
-| [相同日志](B-cache.json) · 混入前 | 30/30 | 1.85 / 2.59 秒 | 155 ms | — |
-| 同轮 · 混入后 | 60/60 | 2.54 / 2.79 秒 | 406 ms | 6/6 |
-| [预热后，不同日志](B-warm.json) · 混入前 | 30/30 | 1.92 / 2.30 秒 | 82 ms | — |
-| 同轮 · 混入后 | 54/60 | 2.76 / 3.68 秒 | 488 ms | 6/6 |
+| [First run, different logs](B.json) · Before injection | 30/30 | 2.50 / 2.67 s | 126 ms | — |
+| Same run · Mixed traffic | 40/60 | 2.38 / 2.96 s | 19364 ms | 4/6 |
+| [Identical logs](B-cache.json) · Before injection | 30/30 | 1.85 / 2.59 s | 155 ms | — |
+| Same run · Mixed traffic | 60/60 | 2.54 / 2.79 s | 406 ms | 6/6 |
+| [Different logs after warm-up](B-warm.json) · Before injection | 30/30 | 1.92 / 2.30 s | 82 ms | — |
+| Same run · Mixed traffic | 54/60 | 2.76 / 3.68 s | 488 ms | 6/6 |
 
-首次不同日志的长请求实际输入为 2893 tokens，第一条首 token 耗时 19.59 秒，后来成功的 3 条只需 480–525 ms。2 条长请求被同一用户的并发限制拒绝。20 条未交付的短请求包括 8 条 `capacity` 和 12 条 `user_busy`。有一条短请求在第 29 秒发出，首 token 只等了 74 ms，整包却耗时 21.74 秒。只看成功样本的中位数会漏掉这次停顿和大量拒绝。两轮均未采到模型排队。
+In the first trial with different logs, the long prompts used 2893 input tokens. The first took 19.59 seconds to produce its first token. The next 3 successful requests took just 480–525 ms. The per-user concurrency limit rejected 2 long requests. The 20 undelivered short requests included 8 `capacity` and 12 `user_busy` rejections. A short request sent at second 29 waited only 74 ms for the first token but took 21.74 seconds to complete. Looking only at the median for successful responses would hide this stall and the many rejections. Neither of the first two trials recorded a model queue.
 
-相同日志的长输入为 2879 tokens，首次首 token 585 ms，之后 5 次为 50–67 ms，符合前缀缓存复用的表现。两次实验的首次请求耗时差异很大，不能把全部差异都归因于缓存。
+With identical logs, the long input totaled 2879 tokens. TTFT was 585 ms for the first request and 50–67 ms for the next 5, consistent with prefix cache reuse. The first requests in these two trials had very different timings, so caching alone cannot explain the entire difference.
 
-**预热复核**　另用内容完全不同的长输入预热后，重新调用原脚本的不同日志模式。6 条日志各为 2894 输入 tokens，首 token 在 584–641 ms 以内。首次的 19.59 秒尖峰未复现，现有采样无法确定其根因。短请求 P95 仍增加约 60%，有 6 条收到 `429 capacity`，模型未采到排队。这表明仅控制槽位数量仍无法隔离同批长输入对短请求的影响。主试验每次只有一个长请求用户，单用户并发已经限制为 1，单纯再加一个长请求并发上限也无法消除此处的计算竞争。
+**Warm-up check.** We warmed the model with an unrelated long input and repeated the original script's different-log mode. Each of the 6 logs used 2894 input tokens. TTFT ranged from 584 to 641 ms. The 19.59-second spike did not recur, and the available samples could not establish its cause. Short-request P95 still rose by about 60%, and 6 requests received `429 capacity`. The samples showed no model queue. Limiting the number of slots alone left short requests exposed to long inputs in the same batch. The main trial had just one long-request identity, already limited to 1 active request. Adding another cap on concurrent long requests alone would leave this competition for compute unchanged.
 
-**边界检查**　原日志仅按字符数除以 4 会估成约 1350 tokens。默认 2048 的单槽放不下该输入。测试扩大到 4096 后，仍需预留 64 个输出 tokens。另发约 5000 词元的输入返回 `422 context_limit`。在同一个用户下继续发送长度合法的日志，输入额度耗尽后返回 `429 quota/input`。两者应分别提示缩短输入和稍后重试。
+**Boundary checks.** Dividing the log's character count by 4 would give an estimate of only about 1350 tokens. The actual prompt exceeded the default 2048-token slot. Even after increasing the per-slot context to 4096, we still had to reserve 64 output tokens. A separate input of about 5000 tokens returned `422 context_limit`. Continuing to send logs of valid length under the same identity eventually exhausted the input quota and returned `429 quota/input`. The first condition calls for a shorter input, the second for a later retry.
 
-## C · 空闲超时与取消
+## C · Idle timeout and cancellation
 
-[逐次结果](C.json)来自[本机 HTTP 代理](../../scripts/break_local_c.py)，读超时随收到新数据重新计时。它模拟外层代理等待响应的情形，没有访问 AWS，未测实际 ALB、内层超时或 CloudWatch。
+The [individual results](C.json) came from a [local HTTP proxy](../../scripts/break_local_c.py) that reset its read timeout whenever more data arrived. It simulated an outer proxy waiting for a response. This experiment made no AWS calls and did not test an actual ALB, inner timeouts, or CloudWatch.
 
-| 空闲阈值 | 普通响应，两次 | 流式响应，两次 |
+| Idle timeout | Two non-streaming responses | Two streaming responses |
 |---|---|---|
-| 老师的 15 秒 | 均 200，4.64 / 3.76 秒 | 均 200，3.77 / 3.78 秒，各一次 done |
-| 本地缩短至 1.5 秒 | 均 504，约 1.51 秒 | 均 200，3.80 / 3.76 秒，各一次 done |
+| Course setting of 15 seconds | Both 200, 4.64 / 3.76 s | Both 200, 3.77 / 3.78 s, one `done` each |
+| Reduced locally to 1.5 seconds | Both 504, about 1.51 s | Both 200, 3.80 / 3.76 s, one `done` each |
 
-四次流式均交付 512 个输出 tokens，首个正文数据块出现在约 36–38 ms。两次 504 对应网关日志中的 499。代理断开后分别在 48.6 和 49.1 ms 观测到 Redis 租约、忙槽和等待数全部为零。取消之前已经生成的内容仍有成本，按重新分词估计为 198 和 201 tokens，不能把它们计作成功交付。
+All four streams delivered 512 output tokens each, with the first visible chunk arriving in about 36–38 ms. The two 504 responses corresponded to 499 entries in the gateway logs. After the proxy disconnected, we observed zero Redis leases, busy slots, and queued requests after 48.6 and 49.1 ms, respectively. Tokens generated before cancellation still consumed compute. Retokenizing the text gave estimates of 198 and 201 tokens, which we excluded from successful delivery counts.
 
-[独立复测](confirm/C.json)要求流式正文中至少包含一个非空白字符，结果相同。两次 504 后分别在 62.7 和 49.4 ms 观测到资源归零。两轮共 4 次取消，均在 63 ms 内观测到资源回收，仅代表这批样本。
+An [independent retest](confirm/C.json) required at least one non-whitespace character in the streamed answer and produced the same outcome. Resource counts returned to zero 62.7 and 49.4 ms after the two 504 responses. Across both runs we observed resource recovery within 63 ms for all 4 cancellations. These timings apply only to this sample.
 
-## E · 本机追加推理进程
+## E · Adding a local inference process
 
-按[本机扩容记录](E.json)，使用受密钥保护的本机推理端口直连，60 秒内按每秒 1.5 条计划发送 90 条。第 30 秒启动第二个 4 槽进程，通过健康和密钥检查后再按在途数最少分流。两进程共用硬件与本地已有的 GGUF。此处绕开业务网关来测推理层，未验证网关自动扩容。
+In the [local scale-out trial](E.json), the client connected directly to the API-key-protected inference port. It scheduled 90 requests at 1.5 requests/s over 60 seconds. At second 30 we started a second process with 4 slots. Once it passed the health and API key checks, the client routed requests to the process with the fewest requests in flight. Both processes shared the same hardware and the GGUF already on disk. This test bypassed the application gateway to measure the inference layer, leaving gateway autoscaling untested.
 
-| 观测点 | 从压力开始计时 | 从启动第二进程计时 |
+| Event | Time from start of load | Time from start of second process |
 |---|---:|---:|
-| 启动第二进程 | 30.01 s | 0 |
-| 首次通过健康检查 | 36.17 s | 6.15 s |
-| 验证密钥，允许分流 | 36.41 s | 6.40 s |
-| 第二进程首次交付完整回答 | 52.37 s | 22.36 s |
+| Second process started | 30.01 s | 0 |
+| First successful health check | 36.17 s | 6.15 s |
+| API key verified, ready for traffic | 36.41 s | 6.40 s |
+| First full answer from the second process | 52.37 s | 22.36 s |
 
-启动前第一进程已有 5 条等待，启动至可分流期间最高 7 条。60 秒内完成 73 条，最后一条约在第 64.96 秒完成。第一进程最终交付 71 条，第二进程交付 10 条。另有 9 个计划到达因测试端已达 12 条在途上限而跳过，未发送，不能算服务端拒绝。
+The first process already had 5 requests queued when the second started. The queue peaked at 7 before the second process could accept traffic. Of the scheduled requests, 73 finished within 60 seconds, and the last finished at about 64.96 seconds. The first process eventually delivered 71 answers and the second delivered 10. The driver skipped 9 scheduled arrivals because it had reached its limit of 12 outstanding requests. These never reached the server and do not count as rejections.
 
-第二进程从健康到第一份完整结果还有约 16.21 秒，含分流、实际推理与资源竞争。不能据此推断独立机器的扩容增益。本机没有 ECS 调度、镜像拉取、S3 下载、目标注册等阶段，也未复现云端负载均衡策略。
+About 16.21 seconds elapsed between the second process becoming healthy and its first full response. That time includes routing, inference, and resource contention. These results cannot establish the benefit of scaling across separate machines. The local test omitted ECS scheduling, image pulls, S3 downloads, and target registration, and it did not reproduce the cloud load-balancing policy.
 
-## F · 思考与可见回答
+## F · Thinking and visible answers
 
-| 低档 12 条 JSON 请求 | [关闭思考](F-off.json) | [开启思考](F.json) |
+| 12 low-load JSON requests | [Thinking off](F-off.json) | [Thinking on](F.json) |
 |---|---:|---:|
-| 有正文 | 12/12 | 2/12 |
+| Visible answers | 12/12 | 2/12 |
 | HTTP 502 | 0 | 10 |
-| 模型报告的总生成 tokens，含失败请求 | 2333 | 2400 |
-| 忙槽时间积分，约 | 17.11 槽秒 | 17.27 槽秒 |
-| 每交付一条回答消耗的槽秒，约 | 1.43 | 8.64 |
-| 所有请求模型首 token 中位数 | 55.7 ms | 51.0 ms |
+| Total tokens generated as reported by the model, including failed requests | 2333 | 2400 |
+| Estimated integral of busy slots over time | 17.11 slot-seconds | 17.27 slot-seconds |
+| Estimated slot-seconds per delivered answer | 1.43 | 8.64 |
+| Median model TTFT across all requests | 55.7 ms | 51.0 ms |
 
-开启思考的 12 条均用满 200 token 上限。固定上限限制了实际生成量，未观察到单次生成成本成倍增加。因为 10 次没有交付正文，每份成功结果分摊的槽秒约为关闭时的 6 倍。日志中思考数量是 `null`，说明出现了隐藏思考，但后端未提供精确细分。不能当成 0，也不能把思考再加到总用量。
+With thinking enabled, all 12 requests used the full 200-token budget. The fixed cap limited generation, so we did not observe a severalfold increase in compute per request. Because 10 requests produced no visible text, each successful answer accounted for about 6 times as many slot-seconds as with thinking disabled. Hidden reasoning occurred, but the backend did not provide an exact breakdown and the logged reasoning count was `null`. Treating it as 0 would misstate usage. Total usage already includes reasoning tokens.
 
-用 CSV 前三题额外做 SSE 对照。关闭时 200 和 512 两档各 3/3 交付。开启时这两档均为 0/3，HTTP 都是 200，终态均为一次 `error`。首个模型 token 约 51–55 ms，但客户端没有收到可见正文。计时与成功率应以客户端真正收到的内容为准。
+Additional SSE checks used the first three questions from the CSV. With thinking disabled, both the 200-token and 512-token limits yielded 3/3 deliveries. With thinking enabled, both yielded 0/3. Every stream returned HTTP 200 and ended in a single `error` event. The model produced its first token in about 51–55 ms, but the client received no visible answer. Timing and success metrics should reflect what the client actually receives.
 
-**放宽上限的诊断**　仅在[独立实验进程](F-budget.json)中把上限改成 1536，每分钟输出额度改为 6000。依次测试相同的三道题，结果如下。
+**Diagnostic run with a higher limit.** In a [separate test process](F-budget.json), we raised the per-request limit to 1536 tokens and the output quota to 6000 tokens per minute. We ran the same three questions in sequence.
 
-| CSV 题号 | 总生成 tokens | 可见正文重新分词 | 客户端首字 | 总耗时 | SSE 终态 |
+| CSV question | Total tokens generated | Retokenized visible text | Time to first visible text | Total time | Terminal SSE event |
 |---|---:|---:|---:|---:|---|
-| 1 | 913 | 183 | 5.59 s | 7.17 s | done |
-| 2 | 1536 | 0 | 无 | 11.93 s | error |
-| 3 | 910 | 42 | 6.85 s | 7.21 s | done |
+| 1 | 913 | 183 | 5.59 s | 7.17 s | `done` |
+| 2 | 1536 | 0 | None | 11.93 s | `error` |
+| 3 | 910 | 42 | 6.85 s | 7.21 s | `done` |
 
-两份成功回答的首字都超过课程提到的 3 秒参考值。可见文本重新分词与模型采样的切分可能不同，总量减去该列不能精确还原思考量。仅靠增大上限不能保证出现正文，还会压缩输入和会话历史的空间。若增加思考模式，应先确认后端能否单独限制思考并预留正文预算，再重新测容量与可见延迟。
+Both successful answers took longer than the course's 3-second reference time to deliver the first visible text. Retokenizing visible text can produce different token boundaries from those sampled by the model, so subtracting that column from the total cannot recover the exact reasoning count. A higher cap alone cannot guarantee an answer and leaves less room for the prompt and conversation history. Before adding thinking mode, verify that the backend can limit reasoning separately and reserve room for the answer, then measure capacity and visible latency again.
 
-## 复核记录
+## Verification record
 
-[本地入口](../../scripts/break_local.py)检查进程实际槽数和上下文。各次试验 JSON 保留课程脚本的 SHA-256、参数与脱敏数据。11 份记录使用同一份未修改的课程脚本。项目回归测试共 107 项通过，其中 8 项新增[交付判定测试](../../tests/test_break_local.py)。自动化测试验证计数和错误处理，不能替代真实模型的对照数据。
+The [local runner](../../scripts/break_local.py) checks the process's actual slot count and context size. Each trial's JSON stores the course script's SHA-256, the settings, and sanitized data. All 11 records used the same unmodified course script. A total of 107 project regression tests passed, including 8 new [delivery classification tests](../../tests/test_break_local.py). These tests verify counting and error handling. Comparisons of model behavior require measurements with the real model.

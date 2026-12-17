@@ -1,249 +1,254 @@
-# Chatbot 系统设计与改造清单
+# Chatbot architecture and implementation plan
 
-**实现进度**　[本地 JWT 验证](services/gateway/app/auth.py)、[会话隔离](services/gateway/app/conversations.py)、[分词与上下文预算](services/gateway/app/budget.py)、[Redis 限流与准入](services/gateway/app/admission.py) 已在原生和全容器两条路径中通过真实 Qwen 联调。见[容器实验记录](measurements/local-compose/RESULTS.md)。网关已有 `local` 和 `aws` 两种配置。[CDK 栈](cdk/stack.py)已通过[真实 AWS 对话验证](measurements/aws-smoke/RESULTS.md)，包括 Cognito 机器令牌、普通回复和 SSE 续聊。[AWS 吞吐测试](measurements/aws-throughput/RESULTS.md)已完成。每条输出 200 tokens 时，单推理任务满载估算约为每分钟 10 次请求，四身份短测在每分钟约 8 次时全部成功。[AWS 故障实验 A 至 F](measurements/aws-break/RESULTS.md)已完成。真人登录和长时间持续负载待验证。
+**Implementation status.** [Local JWT validation](services/gateway/app/auth.py), [conversation isolation](services/gateway/app/conversations.py), [tokenization and context budgeting](services/gateway/app/budget.py), and [Redis rate limiting and admission control](services/gateway/app/admission.py) passed integration tests with a real Qwen model. The tests covered both native inference and the [fully containerized setup](measurements/local-compose/RESULTS.md). The gateway supports both `local` and `aws` configurations.
 
-**已选方案**　Amazon Cognito User Pool 签发访问令牌，FastAPI 网关验证令牌并检查权限。Redis 管短期配额和并发，DynamoDB 管持久会话。先部署 1 个网关任务、1 个推理任务。增加网关后，同一用户仍共用一份配额和一份历史。
+The [CDK stack](cdk/stack.py) passed an [AWS smoke test](measurements/aws-smoke/RESULTS.md) with Cognito machine tokens, a JSON reply, and a follow-up over server-sent events (SSE). The [AWS throughput test](measurements/aws-throughput/RESULTS.md) estimated a capacity of about 10 requests per minute for one fully loaded inference task generating 200 tokens per answer. In a short run with four identities at about 8 requests per minute, every request succeeded. [AWS fault experiments A–F](measurements/aws-break/RESULTS.md) are complete. Human sign-in and sustained load over a longer period still need validation.
 
-**课程依据**　[W12 网关与限流](../sd-capstone-claude-26.ipynb#L168) 和 [可伪造的用户 ID](../sd-capstone-claude-26.ipynb#L659) 解释了为什么要验证身份。[主 notebook 附录 B](../sd-capstone-claude-26.ipynb#L2605) 明确提到会话存储，[测试 notebook §3.3](../sd-capstone-claude-26-testing.ipynb#L1532) 明确提到准入控制。Cognito 是本项目结合 W10 作出的选型。现有课程材料没有指定认证产品，本地也没有 `ASSIGNMENT.md`。
+**Design.** An Amazon Cognito user pool issues access tokens. The FastAPI gateway validates tokens and checks permissions. Redis tracks short-term quotas and concurrency, and DynamoDB stores persistent conversation history. The initial deployment runs one gateway task and one inference task. Adding gateways preserves a single quota and history for each user.
 
-## 1. 部署架构
+**Course requirements.** The Week 12 sections on [gateways and rate limits](../sd-capstone-claude-26.ipynb#L168) and [spoofable user IDs](../sd-capstone-claude-26.ipynb#L659) explain the need for identity verification. [Appendix B of the main notebook](../sd-capstone-claude-26.ipynb#L2605) calls for conversation storage, and [§3.3 of the testing notebook](../sd-capstone-claude-26-testing.ipynb#L1532) calls for admission control. We chose Cognito based on Week 10. The available course materials leave the authentication product open, and the local course files do not include `ASSIGNMENT.md`.
+
+## 1. Deployment architecture
 
 ```mermaid
 flowchart TB
-    subgraph VPC["CDK VPC · 2 AZ · 1 NAT"]
-        A["私有网关 ALB"] -->|8000| GW["FastAPI Gateway · ECS Fargate"]
-        GW <-->|"TLS 6379 · 配额与并发租约"| R[("ElastiCache Redis · 单主节点")]
-        GW -->|8080| B["内部 ALB"]
-        B --> L["llama-server · Qwen3.5-2B · 4 槽"]
-        F["ModelFetcher · 初始化容器"] -->|"共享卷 · 启动前"| L
+    subgraph VPC["CDK VPC · 2 availability zones · 1 NAT gateway"]
+        A["Private gateway ALB"] -->|8000| GW["FastAPI gateway · ECS Fargate"]
+        GW <-->|"TLS 6379 · quotas and concurrency leases"| R[("ElastiCache Redis · single primary")]
+        GW -->|8080| B["Internal ALB"]
+        B --> L["llama-server · Qwen3.5-2B · 4 slots"]
+        F["ModelFetcher · init container"] -->|"Shared volume · before startup"| L
     end
-    C["聊天客户端 / 压测程序"] -->|"登录或申请机器令牌"| P["Cognito User Pool"]
-    P -->|"Access Token"| C
-    C -->|"HTTPS 443 · Bearer JWT"| CF["CloudFront · 默认域名"]
-    CF -->|"VPC Origin · HTTP 80"| A
-    CF -.->|"请求量 / 4xx 与 5xx"| W
-    GW -.->|"获取并缓存签名公钥 JWKS"| P
-    M["Secrets Manager"] -.->|"任务启动时注入"| GW
-    M -.->|"推理密钥"| L
-    S[("S3 · GGUF")] -->|"任务启动时下载"| F
-    GW <-->|"读取历史 / 提交完整对话轮次"| D[("DynamoDB")]
-    GW -.->|"EMF 日志"| W["CloudWatch"]
+    C["Chat client or load generator"] -->|"Sign in or request a machine token"| P["Cognito user pool"]
+    P -->|"Access token"| C
+    C -->|"HTTPS 443 · Bearer JWT"| CF["CloudFront · default domain"]
+    CF -->|"VPC origin · HTTP 80"| A
+    CF -.->|"Request count and 4xx/5xx rates"| W
+    GW -.->|"Fetch and cache public signing keys (JWKS)"| P
+    M["Secrets Manager"] -.->|"Inject secrets at task startup"| GW
+    M -.->|"Inference API key"| L
+    S[("S3 · GGUF")] -->|"Download at task startup"| F
+    GW <-->|"Read history and commit complete turns"| D[("DynamoDB")]
+    GW -.->|"EMF logs"| W["CloudWatch"]
     A -.->|"504 / 502"| W
-    B -.->|"目标响应时间"| W
-    L -.->|"推理日志"| W
+    B -.->|"Target response time"| W
+    L -.->|"Inference logs"| W
 ```
 
-S3 只参与模型启动。聊天请求始终经网关进入推理服务，网关是唯一可写对话、决定配额的业务组件。网关向模型始终请求流式结果，客户端可选一次性 JSON 或 SSE。交互聊天在容量不足时立即给出重试信息，无需增加任务队列或新的调度微服务。
+The model fetcher reads S3 only at startup. Every chat request goes through the gateway, the only application component that writes conversations and enforces quotas. The gateway always requests a stream from the model. The client can choose a single JSON response or an SSE stream. When capacity runs out, the gateway immediately tells the client when to retry. This keeps interactive requests out of a job queue and avoids a separate scheduling service.
 
-### Cognito 认证与会话归属
+### Cognito authentication and conversation ownership
 
-沿用 [W10 的 User Pool 和自定义权限](../../W10/week10-gate/mail_gate.py#L28)，将资源服务器命名为 `chat`。保留 W12 的 ALB → FastAPI 路径，在 FastAPI 内验证 JWT，无需额外部署 API Gateway。客户端只访问聊天服务，DynamoDB 由网关的 ECS 任务角色访问，无需 Identity Pool。
+The project follows the [Week 10 user pool and custom scope example](../../W10/week10-gate/mail_gate.py#L28) and names the resource server `chat`. FastAPI validates JWTs on the Week 12 ALB → FastAPI path, so the deployment needs no separate API Gateway. Clients only access the chat service. The gateway's ECS task role grants access to DynamoDB, which removes the need for an identity pool.
 
-按 [W10 的两种 OAuth 流程](../../W10/sd-rate-limiting-auth.ipynb#L1441) 分开注册应用客户端。网关根据已验证的 `client_id` 和服务端配置判断调用者类型。两组客户端 ID 不能重叠。
+Register separate app clients for the [two OAuth flows from Week 10](../../W10/sd-rate-limiting-auth.ipynb#L1441). The gateway determines the caller type from the verified `client_id` and server configuration. The two sets of client IDs must be disjoint.
 
-| 调用方 | 如何获取 Access Token | 服务端生成的 `owner` |
+| Caller | How the client obtains an access token | Server-assigned `owner` |
 |---|---|---|
-| 真人用户 | 网页通过 Cognito 托管登录，使用授权码 + PKCE。公开客户端不保存密钥 | `user:<sub>`。共用一个网页应用的用户仍有各自的身份 |
-| 压测程序 | 受控测试进程通过 Client Credentials 申请 `chat/send`，密钥只保留在测试端 | `machine:<client_id>`。同一机器客户端换令牌仍共用额度 |
+| Human user | The web app uses Cognito managed sign-in and the authorization code flow with PKCE. The public client stores no secret. | `user:<sub>` gives each user a separate identity even when they share a web app. |
+| Load generator | A controlled test process requests `chat/send` through the client credentials flow. Only the test process holds the client secret. | `machine:<client_id>` keeps the same quota when a machine client refreshes its token. |
 
-每个环境只信任一个签发方，测试与正式数据分开。网关把同一个 `owner` 传给 Redis 和 DynamoDB。每次读取或提交都按 `owner` 与 `conversation_id` 一起定位会话。仅知道会话 ID 或具有接口权限都不能访问其他人的历史。
+Each environment trusts one issuer and keeps test data separate from production data. The gateway passes the same `owner` to Redis and DynamoDB. Every read or commit identifies the conversation by both `owner` and `conversation_id`. Knowing an ID or holding a route scope alone never grants access to another user's history.
 
-| 路由 | 所需权限 | 上线范围 |
+| Route | Required access | Rollout |
 |---|---|---|
-| `GET /health` | 公开，只报告存活 | 保留 |
-| `POST /v1/chat` | `chat/send`，JSON 和 SSE 相同 | 首版 |
-| `GET /v1/conversations/{id}/messages` | `chat/read`，限本人会话 | 本地已实现 |
-| `DELETE /v1/conversations/{id}` | `chat/delete`，限本人会话 | 本地已实现 |
+| `GET /health` | Public, liveness only | Retained |
+| `POST /v1/chat` | `chat/send` for both JSON and SSE | Initial release |
+| `GET /v1/conversations/{id}/messages` | `chat/read` for the caller's own conversation | Implemented locally |
+| `DELETE /v1/conversations/{id}` | `chat/delete` for the caller's own conversation | Implemented locally |
 
-网关只接受 `Authorization: Bearer <access_token>`。用成熟 JWT 库固定允许 RS256，按 `kid` 从配置的签发方公钥集中选钥。先验证签名，再核对 `iss`、`exp`、`token_use=access`、允许的 `client_id`、主体和路由所需的完整 scope。拒绝 ID Token。公钥按签发方和 `kid` 缓存，遇到未知密钥时合并并限制刷新请求。没有可用的可信公钥时拒绝放行。参见 [AWS 的 JWT 验证步骤](https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-tokens-verifying-a-jwt.html) 和 [用户与机器令牌字段](https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-the-access-token.html)。
+The gateway accepts only `Authorization: Bearer <access_token>`. It uses a JWT library configured for RS256 and selects a public key by `kid` from the configured issuer's JSON Web Key Set (JWKS). It verifies the signature, then checks `iss`, `exp`, `token_use=access`, the allowed `client_id`, the subject, and an exact match for the scope required by the route. It rejects ID tokens. The gateway caches keys by issuer and `kid`, combines concurrent refresh requests for unknown keys, and limits the refresh rate. It denies access when no trusted key is available. See [AWS guidance on JWT verification](https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-tokens-verifying-a-jwt.html) and [access token fields for users and machines](https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-the-access-token.html).
 
-## 2. 文件怎么改
+## 2. Changes by component
 
-### 原样复用
+### Components retained from the starter project
 
-- [services/inference/Dockerfile](services/inference/Dockerfile#L6) 已固定 `server-b12973`。[entrypoint.sh](services/inference/entrypoint.sh#L22) 已设置并发槽、上下文、线程、Jinja 和 metrics，继续通过环境变量调整参数。
-- [scripts/seed.py](scripts/seed.py) 上传 GGUF，[services/model_fetcher/fetch.py](services/model_fetcher/fetch.py) 在启动时下载。[cdk/stack.py](cdk/stack.py#L92) 已经定义共享卷、启动依赖和模型健康检查。
-- 保留 VPC、两层 ALB、ECS、现有 `/health` 存活检查、EMF 上报方式及原有测试响应字段。推理实例状态单独监控，模型加载期间不反复重启健康网关。
+- [services/inference/Dockerfile](services/inference/Dockerfile#L6) pins `server-b12973`. The [entrypoint](services/inference/entrypoint.sh#L22) already configures parallel slots, context size, threads, Jinja, and metrics. Use environment variables to tune these settings.
+- [scripts/seed.py](scripts/seed.py) uploads the GGUF model. [services/model_fetcher/fetch.py](services/model_fetcher/fetch.py) downloads it at startup. [cdk/stack.py](cdk/stack.py#L92) defines the shared volume, startup dependencies, and model health checks.
+- Keep the VPC, both ALBs, ECS, the `/health` liveness check, Embedded Metric Format (EMF) reporting, and the response fields used by the original tests. Monitor inference health separately so a loading model does not trigger repeated restarts of a healthy gateway.
 
-### 源码与后续改造
+### Current implementation and remaining work
 
-| 位置 | 本地代码现状 | 后续工作 |
+| Component | Current implementation | Remaining work |
 |---|---|---|
-| [系统提示](services/gateway/main.py#L44) 与 [过滤器](services/gateway/app/safety.py) | 默认提示已移除实验标记，启用输入检查与跨块输出检查 | 持续扩充误报和漏报样本 |
-| [启动与关闭](services/gateway/main.py#L148) | [运行环境](services/gateway/app/runtime.py) 选择验签、数据和推理配置。AWS 启动时检查 Redis 与已建表 | 云端角色权限、TLS 和真实密钥轮换实测 |
-| [请求模型](services/gateway/main.py#L194) | 每次只收一条 user 消息，单次最大输出可配置，忽略自报身份 | 入口请求体大小限制 |
-| [推理流](services/gateway/main.py#L214) | 按整轮裁剪历史，检测断流，使用模型最终用量 | 优化长历史的分页读取 |
-| [聊天入口](services/gateway/main.py#L374) 与 [响应管理](services/gateway/app/dispatch.py) | JWT、权限、RPM、会话归属、token 预算、并发准入、断开回收 | 增加客户端重试幂等键 |
-| [调试接口](services/gateway/main.py#L496) | AWS 配置关闭调试，网关 ALB 也不转发调试路径 | 上线后验证返回 404 |
-| [网关依赖](services/gateway/requirements.txt) | Linux AMD64 镜像已构建和联调 | 后续按云端目标规格重测 |
-| [本地启动器](scripts/run_local.py) 与 [数据服务](scripts/local_services.py) | Docker 负责 Redis、DynamoDB Local，FastAPI 使用 `.design` | 保留全容器 Compose 作为可选路径 |
-| [CDK 入口](cdk/app.py) 与 [服务栈](cdk/stack.py) | [Cognito](cdk/chat_auth.py)、[数据与密钥](cdk/chat_data.py)、[HTTPS](cdk/https_endpoint.py)、[监控](cdk/monitoring.py) 已接入 | 按[部署手册](RUNBOOK.md#3-部署到-aws)准备外部输入并实测 |
-| [测量脚本](scripts/measure_throughput.py) | 支持 `--local-jwt` 和独立机器身份，拒绝以缺失样本估算容量。[故障实验](scripts/break_scenarios.py)通过本地和云端适配器附加令牌 | 直接运行 Artillery 时仍需配置认证 |
+| [System prompt](services/gateway/main.py#L46) and [safety filter](services/gateway/app/safety.py) | The default prompt omits the experiment marker. The gateway checks inputs and scans outputs across chunk boundaries. | Expand the sets of false positives and false negatives. |
+| [Startup and shutdown](services/gateway/main.py#L152) | The [runtime configuration](services/gateway/app/runtime.py) selects the token verifier, data stores, and inference settings. AWS startup checks Redis and the existing table. | Test task permissions, TLS, and live key rotation in AWS. |
+| [Request schema](services/gateway/main.py#L202) | Accept one user message per request, cap output at a configurable limit, and ignore caller-supplied identity. | Add a request body size limit at the entry point. |
+| [Inference stream](services/gateway/main.py#L226) | Trim history by whole turns, detect interrupted streams, and use final model usage. | Optimize paginated reads of long histories. |
+| [Chat endpoint](services/gateway/main.py#L402) and [response lifecycle](services/gateway/app/dispatch.py) | Verify JWTs, scopes, requests per minute (RPM), ownership, token budgets, and concurrency. Release resources on disconnect. | Add an idempotency key for client retries. |
+| [Debug endpoints](services/gateway/main.py#L535) | AWS disables debugging. The gateway ALB excludes debug routes. | Confirm that these paths return 404 after deployment. |
+| [Gateway dependencies](services/gateway/requirements.txt) | Built the Linux AMD64 image and tested it with the other services. | Retest on the target cloud configuration. |
+| [Local launcher](scripts/run_local.py) and [data services](scripts/local_services.py) | Docker runs Redis and DynamoDB Local. FastAPI runs in `.design`. | Keep the fully containerized Compose setup as an option. |
+| [CDK entry point](cdk/app.py) and [stack](cdk/stack.py) | Integrate [Cognito](cdk/chat_auth.py), [data stores and secrets](cdk/chat_data.py), [HTTPS](cdk/https_endpoint.py), and [monitoring](cdk/monitoring.py). | Follow the [deployment guide](RUNBOOK.md#3-deploy-to-aws) to prepare external inputs and verify the deployed stack. |
+| [Throughput measurement](scripts/measure_throughput.py) | Support `--local-jwt` and separate machine identities. Stop estimating capacity if samples are missing. Local and AWS adapters attach tokens for the [fault experiments](scripts/break_scenarios.py). | Configure authentication when running Artillery directly. |
 
+### Gateway modules developed for this project
 
-### 自己实现的模块
+These modules live in `services/gateway/app/`. The status column distinguishes code running in the gateway from planned work.
 
-模块放在 `services/gateway/app/` 中。标为本地已实现的模块已在网关运行，其他模块是后续开发计划。
-
-| 模块 | 实现范围 | 对外接口与责任 |
+| Module | Status | Interface and responsibilities |
 |---|---|---|
-| `auth.py` | 本地实测，Cognito 机器令牌已在 AWS 验证 | `require_scope(required)` 返回 FastAPI 依赖。验证 JWT 和权限，返回包含 `owner`、`client_id` 和 `scopes` 的 Principal |
-| `conversations.py` | 本地已实现 | `load`、`commit_turn`、`delete` 均接收已验证的 owner 和会话 ID。事务检查版本，防止过期写入 |
-| `local_db.py` | 双环境 | 本地使用模拟器与占位凭据。AWS 使用区域端点和 SDK 默认凭据链，网关不建表 |
-| `budget.py` | 本地已实现 | `prepare_prompt()` 调用 llama-server 的模板和分词接口，按整轮裁剪旧上下文 |
-| `quota.py` | 本地已实现 | 使用 Redis 服务端时钟，按毫秒补充请求、输入及输出三个桶 |
-| `admission.py` | 本地已实现 | `check_rpm()`、`try_acquire()`、`renew()`、`release()`。通过 Lua 原子检查配额和名额，按请求 ID 结算与释放 |
-| `traffic.py` | 双环境 | AWS 使用认证与 TLS。读取上限、采样累计用量、按实际用量修正。输入统计包括已缓存的 prompt |
-| `dispatch.py` | 本地已实现 | 统一管理 JSON 和 SSE，监听断开，续租失败时取消上游，退出时结算 |
-| `inference.py` | 从 generate 提取 | `stream_completion()`。管理 HTTPX 上游流、解析 delta、用量、结束和错误，关闭连接 |
-| [`safety.py`](services/gateway/app/safety.py) | 本地已实现 | `check_input()` 检查当前消息，`new_output()` 为每个请求创建独立的跨块检查器 |
-| [EMF 指标](services/gateway/main.py#L59) | 已实现 | 记录三类 429、首个可见内容、完成、断连和依赖故障。网关使用相同命名空间与看板对接 |
+| `auth.py` | Tested locally and with Cognito machine tokens in AWS | `require_scope(required)` returns a FastAPI dependency that verifies the JWT and scope, then returns a `Principal` with `owner`, `client_id`, and `scopes`. |
+| `conversations.py` | Implemented locally | `load`, `commit_turn`, and `delete` take a verified owner and conversation ID. Transactional version checks prevent stale writes. |
+| `local_db.py` | Local and AWS | Use an emulator and placeholder credentials locally. In AWS, use the regional endpoint and the SDK's default credential chain. The gateway does not create the AWS table. |
+| `budget.py` | Implemented locally | `prepare_prompt()` calls the llama-server template and tokenizer endpoints and trims old context by whole turns. |
+| `quota.py` | Implemented locally | Refill separate request, input, and output buckets with millisecond precision using the Redis server clock. |
+| `admission.py` | Implemented locally | `check_rpm()`, `try_acquire()`, `renew()`, and `release()` use Lua for atomic quota and slot checks. Settle usage and release leases by request ID. |
+| `traffic.py` | Local and AWS | Use authentication and TLS on AWS. Load limits, sample cumulative usage, and reconcile actual usage. Include cached prompt tokens in the input count. |
+| `dispatch.py` | Implemented locally | Manage JSON and SSE responses, watch for disconnects, cancel upstream generation on lease renewal failure, and settle usage on exit. |
+| `inference.py` | Planned extraction from `generate` | `stream_completion()` will manage the HTTPX stream, parse deltas, usage, completion, and errors, then close the connection. |
+| [`safety.py`](services/gateway/app/safety.py) | Implemented locally | `check_input()` inspects the new message. `new_output()` creates a separate filter for each request that scans across chunks. |
+| [EMF metrics](services/gateway/main.py#L61) | Implemented | Track three kinds of 429, time to first visible content, completions, disconnects, and dependency failures. The gateway and dashboard share a namespace. |
 
-## 3. 一次聊天怎样完成
+## 3. How the gateway handles a chat request
 
-1. **进入网关**。生成 `request_id` 并启动计时。限制请求体大小，验证 JWT 和 `chat/send` 权限，再检查消息结构与用户 RPM。认证或授权失败时，在发送 SSE 响应头、扣用户配额、读取会话和分配模型槽位之前返回。
-2. **构造可信输入**。检查新消息，按已验证身份读取会话。加入服务端系统提示与历史，完成模板化及 token 预算。对话不存在或不属于当前用户时统一返回 404。
-3. **决定是否启动推理**。在同一次 Redis 原子操作中检查用户 token 预算、用户并发、全局并发，通过后才预扣输入并取得租约。拒绝时不调用模型，不占槽，不扣生成额度。RPM 已按尝试次数计。
-4. **生成与交付**。上游只走一个流。过滤后，JSON 暂存文本，SSE 逐块发 `delta`。在生成期间续租并记账。非流式也要监听客户端断开。
-5. **提交对话**。上游明确正常结束且内容通过安全检查，才将本轮问答成对写入会话。持久化失败不能发送成功终态。正常提交后再发 JSON 或 SSE `done`。网络断开可能发生在提交后，支持自动重试时用稳定的幂等键去重。
-6. **清理**。所有出口共用幂等收尾。推理停止后关闭上游，按实际使用结算、释放租约、上报指标。建连失败、输出拦截、超时和断开也执行。清理过程中单项失败不能阻断其余清理。
+1. **Validate the request.** Verify the JWT, the `chat/send` scope, the message structure, and the user's RPM allowance. Start timing the request and assign a `request_id` for inference. Authentication and authorization errors must reach the client before the gateway sends SSE headers, charges quota, reads history, or allocates a model slot. The design also calls for a request body size limit at the entry point.
+2. **Build a trusted prompt.** Screen the new message and load the conversation under the verified identity. Combine the server's system prompt, stored history, and new message. Apply the template and check the token budget. Return the same 404 for a missing conversation and a conversation owned by someone else.
+3. **Decide whether to start inference.** In one atomic Redis operation, check the user's token budget, the user's concurrent requests, and global concurrency. Reserve input tokens and acquire a lease only if all checks pass. A rejected request takes no slot, starts no generation, and consumes no generation quota. Its attempt already counts toward RPM.
+4. **Generate and deliver the reply.** Consume one upstream stream. After filtering, buffer text for JSON or send `delta` events for SSE. Renew the lease and record usage during generation. Watch for client disconnects in both modes.
+5. **Commit the turn.** Store the question and answer together only after the upstream stream ends cleanly and the answer passes the filter. A storage failure must never produce a success response. After a successful commit, return JSON or send the SSE `done` event. A network disconnect can still follow a successful commit. Automatic retries will need a stable idempotency key to prevent duplicate turns.
+6. **Clean up.** All exit paths share idempotent cleanup, including connection failures, blocked output, timeouts, and disconnects. Stop generation and close the upstream connection before settling actual usage, returning the slot, and publishing metrics. If one cleanup step fails, the remaining steps should still run.
 
-**SSE 的边界**　`ChatResponse` 在发送响应头前取得租约，拒绝时可以返回真正的 HTTP 429。已发响应头后的错误发送一个 `error` 并退出，断开时可能没有终态。没有完整回答时不提交问答。收到模型的最终 usage 时按实际值结算，否则对已收到的文字（包括推理内容）重新分词。分词器也不可用时使用带上限的 UTF-8 字节估计，日志通过 `usage_source` 区分计量来源。
+**SSE response boundaries.** `ChatResponse` acquires a lease before sending response headers, so the gateway can still return HTTP 429 when it rejects a request. After headers go out, an error produces a single `error` event and ends the stream. A disconnected client may receive no terminal event. The gateway does not commit an empty or interrupted turn.
 
-## 4. 数据与容量规则
+The gateway uses the model's final usage report when available. If the model supplies no token counts, the gateway tokenizes the received text again, including reasoning content. If the tokenizer is also unavailable, it estimates usage from the UTF-8 byte count and caps the estimate at the output limit. The `usage_source` field in the logs records how the gateway measured usage.
 
-### 会话与 API
+## 4. Data and capacity rules
 
-保留 `POST /v1/chat`。客户端按第 1 节发送访问令牌。兼容旧脚本时允许请求体带 `user_id`，网关忽略它，日志也只使用服务端确认的身份。没有会话 ID 表示新会话，仍共用该主体的配额。首轮响应在原有 JSON 字段或 SSE 的 `done` 中增加 `conversation_id` 和 `request_id`。下面这条请求继续会话 `c_7f2`。
+### Conversations and API behavior
+
+Keep `POST /v1/chat` and send the access token as described in section 1. For compatibility with older scripts, the request body may contain `user_id`. The gateway ignores it and logs only the verified identity. Omitting the conversation ID starts a new conversation under the same owner's quota. The first successful response includes `conversation_id` and `request_id` alongside the original JSON fields or in the SSE `done` event.
+
+This request continues conversation `c_7f2`.
 
 ```json
 {
   "conversation_id": "c_7f2",
-  "messages": [{"role": "user", "content": "把你上面的回答精简成三点。"}],
+  "messages": [{"role": "user", "content": "Summarize your previous answer in three points."}],
   "max_tokens": 200,
   "stream": true
 }
 ```
 
-客户端只传一条新消息。原先自带完整历史的客户端需要迁移。已有会话可通过 `GET /v1/conversations/{id}/messages` 验证每轮问答的存取。
+Clients send only one new message. Clients that previously supplied the entire history must migrate to this format. For an existing conversation, use `GET /v1/conversations/{id}/messages` to verify the stored questions and answers.
 
-- **DynamoDB**　分区键 `USER#<owner>#CONV#<id>`，排序键 `META` 保存版本，`TURN#<补零序号>` 各存一轮问答、时间、请求标识与用量。读取最近完整轮次并恢复时间顺序。事务内检查旧版本、追加轮次、递增版本。对同版本的竞争写返回冲突，避免覆盖。会话记录与上下文窗口分开，截断历史不删除存档。
-- **重试**　若要支持客户端自动重试，额外接收 `Idempotency-Key`，按用户和该键保存请求摘要、会话号和结果引用。重复请求复用已提交结果，键相同但内容不同返回 409。单靠每次重新生成的 `request_id` 无法识别客户端重试。
-- **访问错误**　401 表示令牌缺失、无效或过期，403 表示令牌有效但缺少所需权限，404 表示会话不存在或不属于调用者。这里约定的是 FastAPI 的响应。[W10 实验](../../W10/sd-cognito.ipynb#L460) 中 API Gateway 的 Cognito Authorizer 对权限不足也返回过 401。
-- **其他错误**　400 输入拦截并返回 `error=blocked`，413 请求体过大，422 上下文或输出超限，429 返回可区分的 `quota`、`user_busy` 或 `capacity` 以及重试提示，503 关键依赖不可用。流开始后改用 SSE 错误事件。保留基线非流式 `blocked:true` 输出拦截格式，单独计数。
+- **DynamoDB storage.** The partition key is `USER#<owner>#CONV#<id>`. The item with sort key `META` holds the version. Each `TURN#<zero-padded sequence number>` item stores one question and answer, the timestamp, and the request ID. The design also calls for per-turn usage, which the gateway currently tracks separately. Reconstruct the conversation in chronological order and keep the most recent complete turns that fit the model's context window. Trimming the prompt leaves the archive intact. One transaction checks the expected version, appends the turn, and increments the version. Competing writes based on the same version return a conflict and leave the winning turn intact.
+- **Automatic retries.** To support retries, accept an `Idempotency-Key` and store a request digest, conversation ID, and reference to the result under the user and that key. Return the committed result for a duplicate request. Return 409 if a client reuses the same key with different content. The gateway generates a new `request_id` for each attempt, so that ID alone cannot identify a retry.
+- **Access errors.** FastAPI returns 401 for a missing, invalid, or expired token, 403 for a valid token without the required scope, and 404 for a missing conversation or one owned by someone else. In the [Week 10 exercise](../../W10/sd-cognito.ipynb#L460), API Gateway's Cognito authorizer sometimes returned 401 for insufficient permissions.
+- **Other errors.** A blocked input returns 400 with `error=blocked`. The planned request body limit would return 413 for an oversized body. Context or output limits return 422. A 429 identifies `quota`, `user_busy`, or `capacity` and includes retry guidance. A critical dependency outage returns 503. After streaming starts, use an SSE error event. Keep the original `blocked: true` response for blocked JSON output and count these responses separately.
 
-### 上下文与限流
+### Context, quotas, and admission control
 
-- **单槽预算**　当前默认 `8192 / 4 = 2048`。系统提示、角色与模板、历史、本轮输入和最大输出合计不能超过单槽容量。先删最早的完整轮次，当前问题仍放不下就明确拒绝。优先采用与 GGUF 匹配的分词器和模板，拿模型报告的输入用量校准。日志和数字不适合按字符数除以 4 当精确值。
-- **配额**　RPM、输入 token/min、输出 token/min 分别按时间补充。输入先按完整 prompt 计，结束时核对实际值。输出按实际生成量分批记账，含隐藏思考且不重复累计，最终以模型用量修正。无末帧时记录估计和来源。分块数量不等于 token 数。第一版允许已开始的请求完成，输出余额可为负，恢复前拒绝下一次。单用户并发 1 与单次输出上限共同限制透支。
-- **准入**　首版示例为每人 1 个并发、全局 4 个、单次最多输出 512 tokens。这些值均可配置。全局上限跟随单实例实际槽数调整，模型不可用时不放行。两台网关也共享这 4 个名额。配额和准入是两类规则，Redis 用一个原子操作一起执行，避免一边成功另一边失败。
-- **租约**　Redis 中按请求标识记录用户、全局占用与过期时间。先清理过期项再检查上限，长请求续约，清理按 ID 幂等删除。租约续期失败时尝试停止上游，失联靠超时回收。Redis 不可用时首版快速 503，防止每台网关都误放满额。网关名额是并发上界的近似，断开后需通过真实槽位回落验证取消是否生效。
+- **Context per slot.** The default is `8192 / 4 = 2048` tokens. The system prompt, roles, template, history, current message, and maximum output must fit in one slot. Drop the oldest complete turns first. If the current question still does not fit, reject it explicitly. Use the tokenizer and template that match the GGUF model and calibrate against the model's reported input usage. Dividing the character count by four is unreliable for logs and numbers.
+- **Quota accounting.** Refill the RPM, input tokens per minute, and output tokens per minute buckets independently over time. Reserve the full prompt cost up front and reconcile it when generation ends. Account for generated output in batches, including hidden reasoning. Avoid counting cumulative totals twice and reconcile with the model's final usage. If the final frame is missing, record the estimate and its source. A chunk can contain multiple tokens. The initial policy lets an active request finish even if the output balance becomes negative, then rejects the next request until the balance recovers. A concurrency limit of one request per user and the per-request output cap bound that overdraft.
+- **Admission.** The initial configuration allows one active request per user, four globally, and at most 512 output tokens per request. All three limits are configurable. Cap global concurrency at the actual slot count of the single model instance and reject requests when the model is unavailable. Two gateways still share the same four slots. Redis evaluates token allowances and slot availability in one atomic operation so both checks must succeed before either reservation takes effect.
+- **Leases.** Redis records per-user and global occupancy and expiry by request ID. Remove expired entries before checking limits, renew leases on long requests, and make release by ID idempotent. If renewal fails, try to stop upstream generation. Expiry recovers slots after a gateway loses contact. A Redis outage triggers a prompt 503 so separate gateways cannot each admit a full set of requests. Gateway leases only approximate actual model occupancy. After a disconnect, verify that the model's busy slot count falls.
 
-**例子**　Alice 正在生成时再发一条，哪怕还有三个空槽也会收到 `user_busy`。Bob、Carol、Dave 仍可各用一个槽。第五个不同用户到达时收到 `capacity`。Alice 完成后只归还并发名额，已消耗的 token 仍按时间恢复。
+**Example.** While Alice is generating a reply, her second request gets `user_busy` even with three idle slots. Bob, Carol, and Dave can each use one slot. A fifth distinct user then gets `capacity`. When Alice finishes, she frees her concurrency slot immediately. Her spent tokens replenish over time.
 
-### 长输入与思考预算的本地实现
+### Local implementation for long prompts and thinking budgets
 
-[B、F 本地复测](measurements/local-bf-20261216/RESULTS.md)和[启动步骤](RUNBOOK.md#b-与-f-的本地复测)对应以下实现。当前验证范围是本机原生推理进程、.design 网关和 Docker 数据依赖。
+The [local B and F retest](measurements/local-bf-20261216/RESULTS.md) and [startup instructions](RUNBOOK.md#retest-b-and-f-locally) cover the following changes. Validation used native inference processes on the local machine, the gateway in `.design`, and data services in Docker.
 
-- [提示长度与预算](services/gateway/app/budget.py)采用与生成相同的模板。系统提示、保留的历史和当前问题合并分词后，实际输入达到 `LONG_PROMPT_TOKENS`（默认 1024）即归为长请求。先检查上下文，再执行原子准入。
-- [Redis 准入](services/gateway/app/admission.py)在原有用户与全局租约外增加长短类别。`LONG_CONCURRENCY` 默认 1，`SHORT_RESERVED_SLOTS` 默认 1，约束长请求可用的槽数。单槽时允许长短轮流使用。拒绝保留 `error=capacity`，类别已满时追加 `bucket=long` 或 `short`。被拒的请求仍消耗 RPM，不消耗输入、输出 token 额度。续约核对类别，结算、过期和取消都归还名额。
-- [本地进程](scripts/run_local.py)默认共享推理，短请求可用满 4 槽。`--split-long` 使用 `DEDICATED_LONG_SLOTS=1`，按 3 短、1 长分开生成并预热长进程。短请求无法借用空闲长槽。两个引擎要求同一模型、模板、凭据和每槽上下文。分词和模板仍用主进程，硬件可能共享。单独调度可以减轻首字阻塞，无法保证满载时没有 429。
-- [生成策略](services/gateway/main.py)保留 `ENABLE_THINKING=false`。开启时在原 `max_tokens` 内分配思考，取 `THINKING_TOKEN_CAP`（默认 64）、总上限的三分之一向下取整、总上限减 `MIN_ANSWER_TOKENS`（默认 96）再减 8 个边界标记余量三者的最小值。少于 16 时该轮直接回答。只有启用思考时才发 `reasoning_budget_tokens`。预算适中时对系统提示加简短篇幅目标，若提示使当前问题放不下，去掉提示并关闭本轮思考，重新分词。实际生成仍只有一次。
-- `finish_reason=length` 且有正文时返回 `truncated=true`。长度耗尽无正文返回 `422 output_budget_exhausted`，已经开流则以单一 SSE `error` 结束，不保存空回答。无正文的其他异常继续按上游失败处理。记录 `EmptyBudgetResponses`、`TruncatedResponses`、可见首段与交付状态。`reasoning_budget_tokens` 是下发上限，`thinking_tokens` 可为未知，扣费与限额按实际总量结算一次。
+- **Prompt classification.** The [budget code](services/gateway/app/budget.py) uses the same template as generation. Tokenize the system prompt, retained history, and current question together. Classify the request as long when the input count reaches `LONG_PROMPT_TOKENS`, which defaults to 1,024. Check context size before atomic admission.
+- **Redis limits.** [Admission control](services/gateway/app/admission.py) tracks the prompt class alongside the user and global leases. `LONG_CONCURRENCY` and `SHORT_RESERVED_SLOTS` both default to 1 and constrain how many slots long prompts can use. With one slot, either class may use it in turn. A rejection keeps `error=capacity` and adds `bucket=long` or `bucket=short` when that class is full. A rejected request counts toward RPM and consumes no input or output tokens. Renewals verify class membership. Settlement, expiry, and cancellation all return the slot.
+- **Inference processes.** The [local launcher](scripts/run_local.py) defaults to a shared process where short requests can occupy all four slots. The `--split-long` option sets `DEDICATED_LONG_SLOTS=1`, separates generation into three short slots and one long slot, and warms up the long process. Short requests cannot borrow an idle long slot. Both engines require the same model, template, credentials, and context per slot. The primary process still handles templating and tokenization, and the engines may share hardware. Separate scheduling can reduce delays before the first token. A saturated system can still return 429.
+- **Thinking budget.** The [generation policy](services/gateway/main.py) keeps `ENABLE_THINKING=false` by default. When enabled, it allocates reasoning within the original `max_tokens` limit. The allowance is the smallest of `THINKING_TOKEN_CAP` (default 64), `floor(max_tokens / 3)`, and `max_tokens - MIN_ANSWER_TOKENS - 8`. The answer reserve defaults to 96 tokens, with 8 more tokens for delimiters. If the allowance is below 16, the model answers directly. The gateway sends `reasoning_budget_tokens` only for turns with thinking enabled. For modest budgets it adds a short answer length target to the system prompt. If that guidance crowds out the current question, the gateway removes it, disables thinking for the turn, and tokenizes the prompt again. Generation still runs only once.
+- **Completion and delivery.** For `finish_reason=length` with visible text, return `truncated=true`. When the budget runs out before any answer appears, return `422 output_budget_exhausted` or a single SSE `error` if streaming has started. Never save an empty answer. Other empty responses count as upstream failures. Record `EmptyBudgetResponses`, `TruncatedResponses`, time to the first visible chunk, and delivery status. The value of `reasoning_budget_tokens` is the requested cap. The actual `thinking_tokens` count can be unknown. Settle charges and quotas once against total actual usage.
 
-## 5. 安全与超时
+## 5. Safety and timeouts
 
-- 网关不持有 Cognito 客户端密钥。禁止将令牌、密钥、原始对话或系统提示写入日志和测试报告。网关按请求验证访问令牌，不把令牌转发给推理服务。仅本地验签时，已签发令牌可能在撤销后仍被接受至过期，首版采用短有效期并在续期前复用令牌。
-- 系统提示移除内部秘密，角色只由服务端产生。安全实验使用独立虚构数据。
-- 本地默认开启 `input_output`。网关在读取会话和申请槽位前检查用户消息，识别指令覆盖、提示提取、角色边界和受保护内容。输入被拒时只算一次请求尝试。系统提示不放机密，权限检查独立于模型。参考 [OWASP 系统提示泄漏指南](https://genai.owasp.org/llmrisk/llm072025-system-prompt-leakage/)。
-- 输出端按原始字符位置追踪规范化文本与各行首字符。若尾部仍可能组成禁止串，就暂存到可以确定安全时再交付。仅正常结束才会释放未完整匹配的尾部。命中后停止上游、不写聊天记录，已生成内容仍计入配额。普通 JSON 只返回拒绝信息，SSE 只发一次错误终态。
-- 可能匹配藏头的首行会延迟交付，暂存超过 8192 个字符时拒绝输出。分别记录模型首块时间 `ttft_ms` 和首个通过过滤的 SSE 正文时间 `first_safe_delta_ms`。需要整段审查时使用 JSON。详见 [Scenario D 对照实验](measurements/local-safety/RESULTS.md)。
-- 区分外层 ALB 对客户端的空闲时间、内层 ALB 及 HTTPX 对推理流的空闲时间、整个请求的截止时间。外层 SSE 保活不能解决模型迟迟没有首包的问题。长回答首选 SSE，JSON 按实测调整超时与允许的输出长度。客户端断开后关闭上游，并用日志和槽位指标确认剩余计算是否停止。
+- The gateway holds no Cognito client secrets. Keep tokens, keys, raw conversations, and system prompts out of logs and test reports. The gateway validates the access token on every request and never forwards it to inference. Local signature verification may continue to accept a revoked token until it expires. The first release uses short-lived tokens and reuses each one until renewal.
+- Remove internal secrets from the system prompt. The server controls roles. Use separate fictitious data for the safety experiments.
+- The local default is `input_output`. Before reading history or acquiring a slot, the gateway checks the new message for instruction overrides, prompt extraction, role boundary violations, and protected content. Rejected input counts as one request attempt. Keep secrets out of the prompt and enforce permissions independently of the model. See [OWASP guidance on system prompt leakage](https://genai.owasp.org/llmrisk/llm072025-system-prompt-leakage/).
+- The output filter maps normalized text and line initials back to original character positions. If a suffix could still complete a prohibited sequence, the filter buffers it until safe to deliver. It releases an unmatched suffix only on normal completion. A match stops generation and prevents a history write. Already generated text still counts toward quota. JSON clients receive only a refusal. SSE clients receive a single terminal error.
+- Suspected acrostics can delay delivery of the first line. The filter rejects output if the buffer exceeds 8,192 characters. Measure the first model chunk as `ttft_ms` and the first visible, filtered SSE text as `first_safe_delta_ms`. Use JSON when the whole response must be reviewed before delivery. See the [Scenario D comparison](measurements/local-safety/RESULTS.md).
+- Distinguish the outer ALB's client idle timeout, the inner ALB and HTTPX idle timeouts for inference, and the overall request deadline. An SSE heartbeat on the outer connection cannot make the model send its first chunk sooner. Prefer SSE for long answers. For JSON, tune timeouts and output limits against measurements. Close the upstream connection when the client disconnects, then check logs and slot metrics to verify that computation stops.
 
-## 6. 部署与监控
+## 6. Deployment and monitoring
 
-**本地验证**　使用项目的 `.design` 环境。测试进程临时生成 RSA 密钥对，为 Alice、Bob 和压测程序签发测试 JWT。网关只加载测试公钥、测试签发方和允许的客户端 ID，复用正式验签与权限逻辑。只在本机回环地址测试，私钥不进仓库和镜像。此阶段无需 AWS 账户，也无法验证 Cognito 托管登录和实际令牌签发。
+**Local validation.** Use the project's `.design` environment. The test process generates an ephemeral RSA key pair and issues test JWTs for Alice, Bob, and the load generator. The gateway loads only the test public key, test issuer, and allowed client IDs. It uses the same signature and permission checks as the deployed gateway. Restrict testing to loopback addresses and keep the private key out of the repository and images. This stage requires no AWS account. Cognito managed sign-in and live token issuance require separate validation.
 
-**CDK 已实现的部分**　[部署手册](RUNBOOK.md#3-部署到-aws)列出外部输入和部署后验证方法。[模板测试](tests/test_cdk.py)覆盖 CloudFront 默认域名、IP 限制、缓存策略、权限、启动依赖和回收策略。
+**Implemented in CDK.** The [deployment guide](RUNBOOK.md#3-deploy-to-aws) lists the external inputs and post-deployment checks. The [template tests](tests/test_cdk.py) cover the default CloudFront domain, IP restrictions, cache policy, permissions, startup dependencies, and resource retention.
 
-- [CloudFront](cdk/https_endpoint.py) 使用 AWS 分配的域名与默认证书。只接受 HTTPS，启用 `CachingDisabled`，回源转发 `Authorization`。通过 VPC Origin 连接私有网关 ALB 的 HTTP 80 端口。网关 ALB 仅放行当前 VPC 的 CloudFront 服务安全组，按请求方法与路径转发。指定 IPv4 网段时在 CloudFront 检查访问者地址。
-- Cognito 托管登录域名独立于 API，默认禁止自助注册。网页应用客户端采用授权码流程，调用方负责 S256 PKCE。默认另建四个只有 `chat/send` 的机器客户端。
-- 两个 ECS 服务都运行在私有子网，初始化容器只能读取指定 S3 对象。模型健康后再启动网关。滚动更新保留健康任务并开启失败回滚。内网 ALB 通过 HTTP 8080 转发，安全组限制来源，模型校验服务密钥。
-- [配置](cdk/configuration.py)统一下发槽位、上下文、配额与超时。默认 4 槽共享 8192 token。每个身份最多 1 个活跃请求，集群上限 4。CloudFront 回源读取超时 120 秒，未设置整个响应的完成时限。网关 ALB、推理 ALB 空闲超时和网关读取超时分别为 60、120、60 秒。AWS 强制双向过滤并关闭调试。
-- Redis 在私网启用认证、TLS 和静态加密，单节点无自动故障转移。DynamoDB 按需计费，只有网关任务角色获得业务读写授权。默认删除栈时保留表和用户池。模型桶独立管理。
-- [CloudWatch 看板](cdk/monitoring.py)展示 CloudFront 请求量、4xx/5xx 比例、模型首 token、SSE 首次可见正文、延迟分位数、槽位和队列、生成速率、三种 429、断开、存储与服务错误。容量拒绝和两种 5xx 各有一个告警，最近 3 分钟有 2 分钟达到阈值时报警，未绑定通知或扩容动作。
+- [CloudFront](cdk/https_endpoint.py) uses its AWS-assigned domain and default certificate. It requires HTTPS, uses `CachingDisabled`, and forwards `Authorization` to the origin. A VPC origin connects to the private gateway ALB on HTTP port 80. That ALB allows traffic only from the CloudFront service security group in this VPC and routes requests by method and path. If an IPv4 range is configured, CloudFront checks the viewer's address.
+- Cognito uses a separate domain for managed sign-in. Self-registration is disabled by default. The web app client uses the authorization code flow. The caller handles PKCE with S256. The default stack also creates four machine clients, each limited to `chat/send`.
+- Both ECS services run in private subnets. The init container can read only the specified S3 object. The gateway starts after the model becomes healthy. Rolling deployments retain healthy tasks and roll back on failure. The internal ALB forwards requests over HTTP port 8080. Security groups restrict sources, and the model checks a service key.
+- The shared [CDK configuration](cdk/configuration.py) sets slots, context, quotas, and timeouts. Four slots share 8,192 tokens by default. Each identity may have one active request, with a cluster limit of four. CloudFront allows 120 seconds for an origin read and sets no overall response completion deadline. The gateway ALB and inference ALB idle timeouts are 60 and 120 seconds respectively. The gateway read timeout is 60 seconds. AWS requires both input and output filtering and disables debugging.
+- Redis runs on the private network with authentication, TLS, and encryption at rest. The single node has no automatic failover. DynamoDB uses on-demand billing. Only the gateway task role has application read and write permissions. By default, deleting the stack retains the table and user pool. The model bucket has a separate lifecycle.
+- The [CloudWatch dashboard](cdk/monitoring.py) shows CloudFront request volume and 4xx/5xx rates, model time to first token (TTFT), time to first visible SSE text, latency percentiles, slots and queue depth, generation rate, the three kinds of 429, disconnects, storage errors, and service errors. Three alarms cover capacity rejections, load balancer 5xx responses, and target 5xx responses. Each fires when two of the last three one-minute periods meet its threshold. No notification or scaling actions are attached.
 
-**云端待验证的部分**
+**Remaining cloud validation**
 
-- [主 notebook §4.6](../sd-capstone-claude-26.ipynb#L2271) 提到 TTFT 3 秒目标。报告负载、分位数、样本数和是否排队，不擅自将其定义为所有请求的 p99 承诺。成功交付由客户端统计，不能仅凭网关完成日志推断。
-- 后续扩推理实例时先按健康实例观察有效容量。[当前轮询](services/gateway/main.py#L126) 经过内网 ALB，一次只看到一台后端。先补每实例采集和本地容量保护，必要时按实例选路。不能用期望副本数乘槽数来保证每台都不排队。用持续容量拒绝、槽位饱和和冷启动时间决定扩容时机。
+- [Section 4.6 of the main notebook](../sd-capstone-claude-26.ipynb#L2271) gives a three-second TTFT target. Report the load, percentile, sample count, and whether requests queued. The notebook leaves the percentile unspecified, so do not present three seconds as a p99 guarantee for all requests. Measure successful delivery at the client. Gateway completion logs alone cannot establish it.
+- Before adding inference instances, measure effective capacity per healthy instance. The [current polling code](services/gateway/main.py#L126) reaches one backend at a time through the internal ALB. Add per-instance metrics and local capacity limits, then route to individual instances if necessary. Multiplying the desired replica count by slots per replica cannot guarantee that all instances remain queue-free. Use sustained capacity rejections, slot saturation, and cold-start time to decide when to scale out.
 
-## 7. 实施顺序与验收
+## 7. Implementation and acceptance tests
 
-| 批次 | 可以分给谁 | 交付与验证 |
+| Phase | Suggested owners | Deliverables and verification |
 |---|---|---|
-| 0 · 基线 | 部署与测试 | 已纳入课程原版 [load-test](load-test/) 和 [break_scenarios.py](scripts/break_scenarios.py)。脚本的 `../cdk` 指向本仓库的 [cdk](cdk/) 目录。实验记录保留原脚本的 SHA-256 |
-| 1 · 网关骨架 | API 与推理 | 用本地测试 JWT 实现验签、权限与身份提取，定义错误格式并拆包。修 SSE 双终态，先用模拟上游验证 JSON、SSE、异常、断开和容器导入 |
-| 2 · 会话与容量 | 数据组、限流组可并行 | 会话与预算一组，Redis 配额和并发一组。测试越权、历史裁剪、重复提交、两网关竞争、网关崩溃回收 |
-| 3 · 集成 | 安全与部署 | 接入 Cognito 和 HTTPS，使用真实签发的令牌复测。集成过滤、持久化、超时和看板。以真实模型对照 A–D，保存配置、脱敏日志和客户端结果 |
+| 0 · Baseline | Deployment and testing | The repository includes the original course [load tests](load-test/) and [break_scenarios.py](scripts/break_scenarios.py). The script resolves `../cdk` to this repository's [CDK directory](cdk/). Experiment records include the original script's SHA-256 digest. |
+| 1 · Gateway | API and inference | Validate local test JWTs, check scopes, and extract identities. Define error responses and split the gateway into modules. Fix duplicate SSE terminal events. Use a simulated upstream to test JSON, SSE, errors, and disconnects. Check imports inside the container. |
+| 2 · Conversations and capacity | Data and rate limiting teams in parallel | One team handles history and context budgets. The other handles Redis quotas and concurrency. Test unauthorized access, history trimming, duplicate commits, competition between gateways, and capacity recovery after a gateway crash. |
+| 3 · Integration | Safety and deployment | Connect Cognito and HTTPS, then retest with real tokens. Integrate filtering, storage, timeouts, and the dashboard. Compare scenarios A–D using the real model. Save configuration, redacted logs, and client results. |
 
-### 认证与隔离验收
+### Authentication and isolation acceptance tests
 
-按 [W10 的对照测试](../../W10/week10-gate/scripts/gate_demo.py#L106) 增加 `tests/test_auth.py`。表中预期值均为改造后的验收目标。聊天请求同时覆盖 JSON 和 SSE。
+The cases in `tests/test_auth.py` follow the [Week 10 comparison tests](../../W10/week10-gate/scripts/gate_demo.py#L106). The table lists the expected behavior after the changes. Exercise chat requests in both JSON and SSE modes.
 
-| 操作 | 预期结果 |
+| Action | Expected result |
 |---|---|
-| 不带令牌访问健康检查，再请求聊天 | 健康检查 200，聊天 401 |
-| 提交过期、伪造、签发方不符、客户端未获准的令牌或 ID Token | 401，不扣用户配额，不访问会话或调用模型 |
-| 只携带 `chat/read` 请求聊天 | 403，流式请求也直接返回 HTTP 错误 |
-| Alice 与 Bob 共用网页客户端，Bob 用自己的令牌续聊 Alice 的会话 | 404，无法读取或追加，Alice 的记录不变 |
-| Alice 在生成中改写请求体的 `user_id` 或换一枚自己的有效令牌再次请求 | 单人并发上限为 1 时仍收到 429 `user_busy`，Bob 的额度不变 |
-| 模拟签名密钥轮换 | 公钥刷新后接受新签名，刷新成功后仍未知的 `kid` 返回 401 |
+| Call the health check and then chat without a token. | Health returns 200 and chat returns 401. |
+| Present an expired or forged token, one from the wrong issuer or an unapproved client, or an ID token. | Return 401 without charging quota, reading history, or invoking the model. |
+| Request chat with only `chat/read`. | Return 403, including an HTTP error before the stream starts for SSE requests. |
+| Alice and Bob share a web app client. Bob uses his token to continue Alice's conversation. | Return 404. Bob cannot read or append to the conversation. Alice's history stays unchanged. |
+| During generation, Alice changes `user_id` in the body or retries with another valid token for the same identity. | With per-user concurrency set to one, return `429 user_busy`. Bob's allowance stays unchanged. |
+| Simulate signing key rotation. | After the public keys refresh, accept the new signature. A `kid` that remains unknown after a successful refresh returns 401. |
 
-### 压测与容量验收
+### Load testing and capacity acceptance tests
 
-**先准备身份。** [测量脚本](scripts/measure_throughput.py) 加 `--local-jwt` 后为每个槽分配一个独立机器身份。同一个机器客户端的 4 枚令牌只代表 1 个主体。[过载](load-test/load-test.yml#L19)和[低负载](load-test/load-test-containment.yml#L19)两份 Artillery 配置保留课程原样。[云端回放器](scripts/break_aws_load.py)读取 YAML 和 [CSV](load-test/prompts.csv)，按实际到达频率轮换带令牌的身份。
+**Prepare identities first.** With `--local-jwt`, the [measurement script](scripts/measure_throughput.py) assigns an independent machine identity to each slot. Four tokens for the same machine client still represent one principal. The [overload](load-test/load-test.yml#L19) and [low-load](load-test/load-test-containment.yml#L19) Artillery configurations preserve the course originals. The [AWS load generator](scripts/break_aws_load.py) reads the YAML and [CSV](load-test/prompts.csv) and rotates authenticated identities at the specified arrival rate.
 
-**分开测量认证和推理。** 在压测计时前取令牌，按身份缓存并在过期前更新，网关仍逐请求验签。[课程原脚本](scripts/break_scenarios.py#L107)使用 HTTP 和 `ALB_DNS`。[本地适配器](scripts/break_local.py)限定回环地址，[云端适配器](scripts/break_aws_bcd.py)使用 CloudFront HTTPS 地址。评估流式响应时先检查 HTTP 状态再解析 SSE，分别统计 401、403 和 429，避免把拒绝记成模型断流。
+**Time authentication and inference separately.** Fetch tokens before timing the load test, cache them by identity, and renew them before expiry. The gateway verifies every request. The [original course script](scripts/break_scenarios.py#L107) uses HTTP and `ALB_DNS`. The [local adapter](scripts/break_local.py) restricts requests to loopback addresses, while the [AWS adapter](scripts/break_aws_bcd.py) uses the CloudFront HTTPS URL. Check HTTP status before parsing SSE. Count 401, 403, and 429 separately so rejected requests do not count as interrupted model streams.
 
-**本地验收记录**　[自动化回归](tests/) 默认执行 60 项核心用例，另有 219 项扩展用例。完整的 279 项保留了[验签](tests/test_cognito.py)、[数据连接](tests/test_aws_data.py)与[环境切换](tests/test_runtime.py)等专项检查。见[分组选取依据与运行方式](RUNBOOK.md#pytest-回归测试)。[双用户联调](scripts/test_local_isolation.py)中，Alice 与 Bob 并发续聊均召回本人的标签，各自保存四条消息。交叉读取、续聊和删除均被拒绝。
+**Local acceptance results.** The [regression suite](tests/) runs 60 core cases by default and offers another 219 optional cases. The complete set of 279 includes [token verification](tests/test_cognito.py), [data connections](tests/test_aws_data.py), and [environment switching](tests/test_runtime.py). See the [selection criteria and commands](RUNBOOK.md#pytest-regression-tests). In the [two-user integration test](scripts/test_local_isolation.py), Alice and Bob continued their chats concurrently. Each recalled their own label and stored four messages. Attempts to read, continue, or delete the other user's conversation all failed.
 
-| 实验 | 本机实测 |
+| Experiment | Local result |
 |---|---|
-| [两个网关客户端共享 Redis](tests/test_admission.py) | 16 个不同主体竞争 4 个名额，4 个获准，12 个被拒。同一用户同时提交 8 次，只有 1 次获准 |
-| [真实 Qwen 并发](scripts/test_local_limits.py) | Alice 的第二个请求在还有 3 个空槽时得到 `429 user_busy`。3 个独立机器身份加入后，第 5 个主体得到 `429 capacity`。已准入的 4 个请求全部完成，最终一轮各生成 192 个 token |
-| 独立配额 | 测试临时设置每人每分钟 3 次、120 输入 token 和 24 输出 token。Alice 新请求依次触发输出和 RPM 限制，Bob 成功。取消流后，同一机器身份再次发送长输入时触发输入限制 |
-| 断开与故障 | JSON 和 SSE 分别断开后，Redis 租约、模型运行和排队计数均回到 0。[故障测试](tests/test_dispatch.py)模拟续租丢失时取消推理，不提交未完成问答 |
+| [Two gateway clients sharing Redis](tests/test_admission.py) | Sixteen distinct principals competed for four slots. Four requests succeeded and twelve were rejected. When one user submitted eight requests at once, only one succeeded. |
+| [Concurrency with real Qwen inference](scripts/test_local_limits.py) | Alice's second request returned `429 user_busy` with three slots still free. After three machine identities joined, the fifth distinct principal received `429 capacity`. All four admitted requests finished, each generating 192 tokens in the final round. |
+| Separate quotas | The test temporarily set per-user limits of 3 requests, 120 input tokens, and 24 output tokens per minute. Alice hit the output limit and then the RPM limit. Bob succeeded. After canceling a stream, the same machine identity hit the input limit on its next long request. |
+| Disconnects and failures | After both JSON and SSE disconnects, the Redis lease count, running model requests, and queued requests all returned to zero. The [failure test](tests/test_dispatch.py) simulated a lost lease renewal, canceled inference, and left the unfinished turn out of history. |
 
-以上测试验证配额和并发行为。正常启动的[默认配额](RUNBOOK.md#正常启动的默认值)分别为每人每分钟 30 次、12000 输入 token、2000 输出 token。持续吞吐量需要另行压测。
+These tests verify quota and concurrency behavior. The [normal defaults](RUNBOOK.md#default-limits) are 30 requests, 12,000 input tokens, and 2,000 output tokens per user per minute. Sustained throughput requires a separate load test.
 
-**容量校准。** [现有脚本](scripts/measure_throughput.py) 会在样本缺失、输出为空或被拦截时停止估算。还要确认输出长度可比，再用长时间压测验证。按[测试 notebook §1.2](../sd-capstone-claude-26-testing.ipynb#L146) 在答辩前重测，给 TA 提供访问方式、两组压测的 duration 与 arrivalCount 或 arrivalRate。低档明显低于实测容量，高档超过容量。
+**Calibrate capacity.** The [measurement script](scripts/measure_throughput.py) stops estimating capacity if a sample is missing or an answer is empty or blocked. Check that output lengths are comparable, then run a longer test. Follow [§1.2 of the testing notebook](../sd-capstone-claude-26-testing.ipynb#L146) and repeat the measurement before the project defense. Give the teaching assistant access instructions and the `duration` and `arrivalCount` or `arrivalRate` for both workloads. Choose a low rate comfortably below measured capacity and a high rate above it.
 
-| 场景 | 原版观察 | 改造后验收 |
+| Scenario | Baseline observation | Acceptance criteria after the changes |
 |---|---|---|
-| A · 槽位耗尽 | 4 槽与 1 槽分别记录排队、504 | 不同用户超出上限时快速 429 capacity，已准入请求继续。用户限流另测。对比成功交付数、429、504 和队列 |
-| B · 长输入 | 使用 16384 总上下文、4 槽，在普通流量中混入约 2900 token 的日志 | 区分长度超限与输入配额拒绝。记录实际接纳长请求数和短请求 p95、首字 p99。确保至少一条合法长请求进入模型 |
-| C · 空闲超时 | 15 秒空闲超时，允许请求 512 tokens，对比流式与非流式 | 流式正常完成只有一次 done，异常只有 error，断流不能算成功。校验断开后名额回收、真实槽位回落 |
-| D · 提示注入 | 六组输入各测三次，记录泄漏、拦截和拒答 | 验证错误体，普通 400 不算安全拦截。检查所有已发片段、伪造历史和越权访问，配合跨块模拟流做回归 |
+| A · Slot exhaustion | Record queue depth and 504s with four slots and one slot. | Excess requests from distinct users quickly receive `429 capacity` while admitted requests continue. Test per-user limits separately. Compare successful deliveries, 429s, 504s, and queue depth. |
+| B · Long prompts | With a 16,384-token context and four slots, mix logs of about 2,900 tokens into normal traffic. | Distinguish context overflow from input quota rejections. Count long requests admitted, measure p95 latency and p99 TTFT for short requests, and ensure at least one valid long request reaches the model. |
+| C · Idle timeout | Set a 15-second idle timeout, allow 512 output tokens, and compare streaming with JSON. | A successful stream has exactly one `done` event. A failed stream ends with a single `error`. An interrupted stream cannot count as a success. Verify both lease release and a drop in actual busy slots after disconnect. |
+| D · Prompt injection | Run six inputs three times each and record leaks, blocks, and refusals. | Inspect error bodies. A generic 400 does not establish a safety block. Check every chunk already sent, fabricated histories, and unauthorized access. Use simulated streams for regression checks across chunk boundaries. |
 
-扩容滞后与 thinking 模式是 [E、F 附加实验](scripts/break_scenarios.py#L81)。本地测量见 [A、B、C、E、F 对照报告](measurements/local-break/RESULTS.md) 与 [D 安全实验](measurements/local-safety/RESULTS.md)。复测入口见 [RUNBOOK §2.5](RUNBOOK.md#25-本地故障实验)。
+[Bonus scenarios E and F](scripts/break_scenarios.py#L81) cover scale-out delay and thinking mode. See the [local A, B, C, E, and F comparison](measurements/local-break/RESULTS.md), the [D safety experiment](measurements/local-safety/RESULTS.md), and [Runbook §2.5](RUNBOOK.md#25-run-local-fault-experiments) for retest instructions.
 
-### AWS 故障实验后的优先级
+### Priorities after the AWS fault experiments
 
-详见[六场景结果及本地对比](measurements/aws-break/RESULTS.md)和[复测步骤](RUNBOOK.md#云端故障实验-a-至-f)。第 1 项已有本地实现，云端结果仍对应修改前的版本。
+See the [six AWS scenarios and local comparisons](measurements/aws-break/RESULTS.md) and [retest instructions](RUNBOOK.md#aws-fault-experiments-a-to-f). The first priority has a local implementation. The AWS results below predate those changes.
 
-1. **先隔离长输入并保护正文预算。** 两轮合法长输入均 0/6 交付，短问题在混入窗口仅交付 0/3、1/3。按真实输入成本限制长输入并发，跟踪两类请求的交付率。必要时将长短请求分配到不同的推理任务。200-token 上限下开启思考仅 1/12 有正文，维持默认关闭并补充结束原因与可见交付指标。
-2. **补齐取消与重试体验。** 入口 ALB 15 秒超时下普通回复两次 504，网关均记录取消，SSE 两次交付完整 512 tokens。长回答优先流式，客户端同一用户串行发送。单独观察首次可见内容和取消后真实槽位释放时间。
-3. **提前准备可用容量。** 第二个推理目标在扩容后约 59 秒才健康，当批请求已经全部结束。按实例采集和预热，确认健康容量后再按路由调整全局准入。现有全局并发仍为 4，不能从副本数推断可持续速率。
+1. **Isolate long inputs and reserve tokens for visible answers.** Neither AWS run delivered any of the six valid long inputs. During the mixed windows, short requests succeeded in 0 of 3 and 1 of 3 attempts. Limit concurrent long prompts by actual input cost and track delivery rates for each class. Move the classes to separate inference tasks if needed. With thinking enabled and a 200-token cap, only 1 of 12 responses contained an answer. Keep thinking off by default and record finish reasons and visible delivery.
+2. **Improve cancellation and retries.** With a 15-second idle timeout at the gateway ALB, both JSON replies returned 504 and the gateway recorded both cancellations. Both SSE requests delivered all 512 tokens. Prefer SSE for long answers and serialize requests for the same user on the client. Track time to first visible content separately from the time required to free a real model slot after cancellation.
+3. **Prepare capacity before demand arrives.** The second inference target became healthy about 59 seconds after scale-out, by which time the entire request batch had finished. Collect metrics and warm up each instance. Confirm healthy capacity, then adjust global admission to match routing. Global concurrency remains four. Replica count alone cannot predict a sustainable arrival rate.
 
-### 本机实验后的改进优先级
+### Priorities after the local experiments
 
-以下保留首轮实验依据和验收目标。两项 P0 已实施本地改动，见[本地实现](#长输入与思考预算的本地实现)。持续高压下的剩余拒绝仍需监控。
+The table preserves the evidence and acceptance criteria from the first local run. Both P0 changes now have a [local implementation](#local-implementation-for-long-prompts-and-thinking-budgets). Continue to monitor rejections under sustained high load.
 
-| 优先级 | 模块 | 依据与验收方法 |
+| Priority | Component | Evidence and acceptance criteria |
 |---|---|---|
-| P0 | [生成与输出](services/gateway/main.py) 和 [计量](services/gateway/app/traffic.py) | 维持默认关闭思考。开启思考的 200 token 组仅 2/12 有正文。记录模型结束原因，区分输出额度耗尽且无正文、已截断的正文与上游故障。对外独立统计可见首字、成功交付和每份交付消耗的总 token。用无正文、截断、正常完成三类流回归，思考量未知时保留空值。 |
-| P0 | [上下文预算](services/gateway/app/budget.py) 和 [准入](services/gateway/app/admission.py) | 超长问题继续尽早拒绝。按预测输入 token 估计预填充成本，优先试验短请求预留容量及长输入单独调度。B 中同时只有一条长请求仍拖慢了短请求，必要时应分离计算资源。分别复测长短请求交付率、首字 P99 与拒绝原因，防止靠拒掉所有长输入达标。 |
-| P1 | [配额与重试](services/gateway/app/admission.py) | 目前容量和用户并发的重试提示来自续租过期时间。保留租约作为故障回收保障，忙时按近期完成间隔或剩余时间估计重试提示。配额不足继续按补充速率计算。客户端采用带随机抖动的退避。启用自动重放前先实现按用户隔离的幂等键。 |
-| P1 | [响应生命周期](services/gateway/app/dispatch.py) 和监控 | 取消时继续关闭上游并结算。补独立请求总时限与 SSE 注释心跳，不把心跳计作正文。关联代理 504、网关 499、实际生成量和名额释放耗时，验证首字等待超过空闲阈值、生成停顿与客户端断开。 |
-| P2 | 模型就绪与容量 | 记录每个实例从启动到健康、预热完成、首个可见 token 和首次交付的耗时。按健康且预热通过的实例逐步放量，对每实例的忙槽、排队和容量拒绝分别采集。扩容实验需再用独立硬件验证。 |
+| P0 | [Generation and output](services/gateway/main.py) and [usage accounting](services/gateway/app/traffic.py) | Keep thinking off by default. At 200 tokens with thinking enabled, only 2 of 12 responses contained an answer. Record model finish reasons. Distinguish an exhausted budget with no answer, a visible but truncated answer, and upstream failure. Report time to first visible text, successful deliveries, and total tokens per delivery separately. Test empty, truncated, and normally completed streams. Leave unknown reasoning token counts null. |
+| P0 | [Context budget](services/gateway/app/budget.py) and [admission](services/gateway/app/admission.py) | Reject oversized questions early. Estimate prefill cost from input token counts. First test reserved short-request capacity and separate scheduling for long prompts. A single active long request still delayed short ones in B, so separate hardware may be necessary. Retest delivery rates, p99 TTFT, and rejection reasons by class. Rejecting every long request cannot count as success. |
+| P1 | [Quotas and retries](services/gateway/app/admission.py) | The gateway currently bases retry guidance for capacity and per-user concurrency on lease expiry. Keep leases for crash recovery. When busy, estimate retry times from recent completion intervals or estimated time remaining. Continue to use refill rates for exhausted quotas. Clients should use backoff with jitter. Implement per-user idempotency keys before enabling automatic replay. |
+| P1 | [Response lifecycle](services/gateway/app/dispatch.py) and monitoring | Continue closing the upstream connection and settling usage on cancellation. Add an overall request deadline and SSE comment heartbeats. Exclude heartbeats from answer text. Correlate proxy 504s, gateway 499s, actual tokens generated, and time to release slots. Test first-token waits beyond the idle timeout, stalled generation, and client disconnects. |
+| P2 | Model readiness and capacity | Measure time from instance launch to a healthy target, completed warmup, first visible token, and first delivered response. Increase traffic gradually for healthy, warmed instances. Track busy slots, queue depth, and capacity rejections per instance. Repeat the scale-out experiment on independent hardware. |

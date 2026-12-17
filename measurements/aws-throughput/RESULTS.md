@@ -1,78 +1,80 @@
-# Qwen3.5-2B 在 AWS 上的吞吐与请求容量
+# Qwen3.5-2B throughput and request capacity on AWS
 
-2026-12-16 · us-east-1 · 单个 Fargate 推理任务 · 4 个推理槽 · 每次生成 200 tokens
+2026-12-16 · us-east-1 · One Fargate inference task · 4 inference slots · 200 tokens per response
 
-**建议先按全服务每分钟约 8 次请求规划。** 以 4 个用户均匀轮换时，这一档的 12 次请求全部成功。用课程脚本估算的满载能力约为每分钟 10 次。每分钟发 12 次时，4 次因同一用户仍有请求执行而被拒绝。实验时间短，尚未确定长期零拒绝的最高速率。
+**Plan for about 8 requests per minute across the service as a starting point.** All 12 requests at this rate succeeded when the client rotated evenly across 4 users. The course script estimated full capacity at about 10 requests per minute. At 12 requests per minute, the gateway rejected 4 requests because the same user still had a request in progress. These short trials leave the highest sustainable rate with zero rejections undetermined.
 
-## 云端与本地的差距
+## AWS and local performance
 
-| 环境 | 单请求耗时 | 单请求速度 | 四并发每条耗时 | 四并发每条速度 | 四并发总吞吐 | 满载估算 |
+The concurrent batches below contained four requests each.
+
+| Environment | Single request time | Single request speed | Concurrent time per request | Concurrent speed per request | Batch throughput | Estimated full capacity |
 |---|---:|---:|---:|---:|---:|---:|
-| AWS Fargate CPU，3 轮 | 12.70 s | 15.97 tok/s | 23.97 s | 8.65 tok/s | 33.37 tok/s | 0.167 请求/s |
-| [本地 Docker CPU，1 轮](../local-compose/RESULTS.md) | 10.3 s | 21.3 tok/s | 15.9 s | 14.5 tok/s | 50.3 tok/s | 0.25 请求/s |
-| [本地 Windows 原生，3 轮](../local-qwen-4slots-20261215203304/RESULTS.md) | 1.6 s | 131.2 tok/s | 2.9 s | 74.3 tok/s | 275.6 tok/s | 1.38 请求/s |
+| AWS Fargate CPU, 3 rounds | 12.70 s | 15.97 tok/s | 23.97 s | 8.65 tok/s | 33.37 tok/s | 0.167 req/s |
+| [Local Docker CPU, 1 round](../local-compose/RESULTS.md) | 10.3 s | 21.3 tok/s | 15.9 s | 14.5 tok/s | 50.3 tok/s | 0.25 req/s |
+| [Native Windows, 3 rounds](../local-qwen-4slots-20261215203304/RESULTS.md) | 1.6 s | 131.2 tok/s | 2.9 s | 74.3 tok/s | 275.6 tok/s | 1.38 req/s |
 
-本地数据取自此前的实测。各环境均使用相同的 TCP 拥塞控制问题、200-token 上限和 4 个槽。每轮先算各指标，再按轮取中位数。每条耗时为发起 HTTP 请求到收到完整 JSON 的客户端耗时。每条速度由网关根据生成阶段计时，整批吞吐按实际输出量除以整批耗时计算，两者的计时范围不同。
+The local figures come from earlier measurements. All environments used the same TCP congestion control question, a 200-token cap and 4 slots. Each metric was calculated per round and then summarized by the median across rounds. The client measured request time from sending the HTTP request to receiving the complete JSON response. The gateway measured per-request speed during generation. Aggregate throughput divides actual output tokens by elapsed time for the entire batch, so the two speed metrics use different timing intervals.
 
-- **最适合对比的是本地 Docker。** 两边使用相同的 `server-b12973` 推理镜像，启用 JWT、Redis 准入、DynamoDB 会话和输入输出过滤。AWS 的单条完整响应多等约 2.4 秒，四并发多等约 8.1 秒，总吞吐低约 34%。本地只有一轮，不能单独归因于 CPU 差异、网络或某个云服务。
-- **Windows 原生是早期基线。** 当时没有开启当前的完整网关保护，推理运行环境也不同。此前原生版定速测试在 1.2 请求/s 未观察到积压，1.3 请求/s 开始积压。这一数值不适用于当前云端配置。
-- **四个槽共享算力。** AWS 从单请求切到四并发后，每条生成速度下降约 46%，每条完整响应耗时增加约 89%。整批吞吐相当于四倍单请求生成速度的约 52%。仅增加同一任务的槽数不能按比例提高容量。
+- **Local Docker is the closest comparison.** Both deployments used the same `server-b12973` inference image, JWT authentication, Redis admission control, DynamoDB conversations and input and output filtering. On AWS, a single response took about 2.4 seconds longer. At four concurrent requests, each response took about 8.1 seconds longer and aggregate throughput was about 34% lower. One local round cannot isolate the contribution of CPU differences, network delays or individual cloud services.
+- **Native Windows was an earlier baseline.** The gateway had fewer safeguards enabled at the time, and the inference runtime differed. Earlier fixed-rate tests on Windows showed no backlog at 1.2 req/s and a growing backlog at 1.3 req/s. Those thresholds do not apply to this AWS configuration.
+- **Four slots share the same compute resources.** Moving from a single request to four concurrent requests on AWS reduced per-request generation speed by about 46% and increased total response time per request by about 89%. Aggregate throughput reached about 52% of four times the single-request generation speed. Adding slots to one task alone cannot raise capacity proportionally.
 
-## 课程脚本的三轮实测
+## Three rounds with the course script
 
-使用项目 `.design` 运行 [AWS 适配脚本](../../scripts/measure_aws.py)，先获取 4 个独立的 Cognito 机器身份，再调用[老师的 measure_throughput.py](../../scripts/measure_throughput.py)。保留原题、请求体中的 `stream=false`、原有两阶段测试和统计方法，增加内存令牌、拒绝原因和逐条数据记录。每轮先预热一次，预热上限为 16 tokens，随后串行发 3 次、同时发 4 次。串行身份按轮次轮换。令牌签发时间和预热不计入结果。
+The [AWS adapter](../../scripts/measure_aws.py) ran in the project's `.design` environment. It obtained tokens for 4 independent Cognito machine identities before calling the [instructor's measure_throughput.py](../../scripts/measure_throughput.py). It retained the original prompt, `stream=false` request body, two test phases and statistical method. The adapter kept tokens in memory and recorded rejection reasons and individual samples. Each round started with one warm-up capped at 16 tokens, followed by 3 sequential requests and 4 concurrent requests. The client rotated the identity used for sequential requests across rounds. Timings exclude token issuance and warm-up.
 
-| 课程输出与样本 | 串行首 token | 串行每条耗时 | 串行 tok/s | 四并发首 token | 四并发每条耗时 | 四并发每条 tok/s | 整批耗时 | 整批 tok/s | 4 ÷ 整批秒数 |
+| Course output and samples | Sequential first token | Sequential time per request | Sequential tok/s | Concurrent first token | Concurrent time per request | Concurrent tok/s per request | Batch time | Batch tok/s | 4 ÷ batch seconds |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| [第 1 轮](measure-1.txt) · [样本](samples-1.json) | 91.3 ms | 12.60 s | 16.08 | 1739.6 ms | 25.01 s | 8.67 | 25.03 s | 31.96 | 0.160 |
-| [第 2 轮](measure-2.txt) · [样本](samples-2.json) | 94.7 ms | 12.73 s | 15.92 | 356.2 ms | 23.97 s | 8.62 | 23.97 s | 33.37 | 0.167 |
-| [第 3 轮](measure-3.txt) · [样本](samples-3.json) | 89.4 ms | 12.70 s | 15.97 | 288.2 ms | 23.50 s | 8.65 | 23.50 s | 34.04 | 0.170 |
+| [Round 1](measure-1.txt) · [samples](samples-1.json) | 91.3 ms | 12.60 s | 16.08 | 1739.6 ms | 25.01 s | 8.67 | 25.03 s | 31.96 | 0.160 |
+| [Round 2](measure-2.txt) · [samples](samples-2.json) | 94.7 ms | 12.73 s | 15.92 | 356.2 ms | 23.97 s | 8.62 | 23.97 s | 33.37 | 0.167 |
+| [Round 3](measure-3.txt) · [samples](samples-3.json) | 89.4 ms | 12.70 s | 15.97 | 288.2 ms | 23.50 s | 8.65 | 23.50 s | 34.04 | 0.170 |
 
-9 次串行与 12 次并发全部成功，每条都生成了 200 tokens。首 token 时间由网关在收到模型首段内容时记录。客户端使用非流式请求，必须等到完整回复才能看到内容。首轮并发首 token 较慢，三轮都保留。若将所有样本直接合并，串行和四并发的首 token 中位数分别为 90.0 ms 和 326.3 ms。
+All 9 sequential and 12 concurrent requests succeeded, each generating 200 tokens. The gateway recorded time to first token when it received the first content chunk from the model. With streaming disabled, the client saw the text only after receiving the complete response. The summary includes all three rounds, including the slower first token in the first concurrent batch. Pooling the individual samples gives median first-token times of 90.0 ms for sequential requests and 326.3 ms for four concurrent requests.
 
-## 容量如何计算
+## Capacity calculation
 
-1. **按课程脚本估算。** 四并发时，每条回复耗时中位数约为 23.97 秒。用 `4 ÷ 23.97 ≈ 0.167` 请求/s，即约每分钟 10 次。按 Little 定律用 12 条并发样本的平均耗时 24.07 秒计算，得到约 0.166 请求/s。
-2. **按整批完成率核对。** 以每批最后一个响应返回为止，三轮满载完成率为 0.160 至 0.170 请求/s。将三批合计的 12 个完成请求除以三批总耗时，得到 0.166 请求/s。也可以用典型的 `33.37 tok/s ÷ 200 tok` 交叉核对。
-3. **给波动留出余量。** 每秒发 0.2 次时，若每条仍需 24 秒，平均需要约 4.8 个活跃请求，超过 4 个槽。实际还有每个用户最多 1 条活跃请求的限制。同一用户在上一条完成前发来的下一条可能被直接拒绝。
+1. **Estimate from the course script.** With four concurrent requests, median response time was about 23.97 seconds. The estimate is `4 ÷ 23.97 ≈ 0.167` req/s, or about 10 requests per minute. Using Little's law with a mean duration of 24.07 seconds across the 12 concurrent samples gives about 0.166 req/s.
+2. **Cross-check against batch completions.** Timing through the last response in each batch gave full-load completion rates of 0.160 to 0.170 req/s across the three rounds. Dividing 12 completions by the combined elapsed time of the three batches gives 0.166 req/s. The typical throughput of `33.37 tok/s ÷ 200 tok` provides another check.
+3. **Allow for variability.** At 0.2 req/s and 24 seconds per request, the service would need about 4.8 active requests on average, exceeding its 4 slots. The gateway also limits each user to 1 active request. It can reject a user's next request immediately if the previous one is still running.
 
-## 定速到达验证
+## Fixed-rate validation
 
-取三轮整批完成率中位数的 80% 和 120%，舍入到小数点后三位。每档发 12 次，四个身份依次轮换，按时发起，无需等待上一条返回，也不重试。成功请求均返回 200 tokens。两档的发送时刻相对计划最大偏差均小于 15 ms。
+The two arrival rates were 80% and 120% of the median batch completion rate across the three rounds, rounded to three decimal places. The client scheduled 12 requests per rate, cycling through four identities. It sent each request on schedule without waiting for earlier replies and did not retry. All successful responses contained 200 tokens. In both trials, the largest deviation from the scheduled send time was under 15 ms.
 
-| 总到达率 | 同一用户间隔 | HTTP 200 | HTTP 429 | 成功响应耗时中位数 | 最慢成功响应 |
+| Total arrival rate | Interval per user | HTTP 200 | HTTP 429 | Median successful response time | Slowest successful response |
 |---|---:|---:|---:|---:|---:|
-| [0.133 请求/s，约 8 次/分钟](paced-low.json) | 30.08 s | 12/12 | 0 | 20.57 s | 22.12 s |
-| [0.200 请求/s，12 次/分钟](paced-high.json) | 20.00 s | 8/12 | 4 | 19.64 s | 25.60 s |
+| [0.133 req/s, about 8 per minute](paced-low.json) | 30.08 s | 12/12 | 0 | 20.57 s | 22.12 s |
+| [0.200 req/s, 12 per minute](paced-high.json) | 20.00 s | 8/12 | 4 | 19.64 s | 25.60 s |
 
-高档的第 6 至第 9 个请求均返回 `429 user_busy`，没有观察到 `capacity` 或 `quota`。例如用户 2 在第 5.001 秒发起请求，到第 25.966 秒才收到完整答复。该用户在第 25.010 秒再次请求时，上一条仍在执行。以下时间均相对本档起点，单位为秒。重叠时间用原始时间戳相减后取三位小数。
+At the higher rate, requests 6 through 9 all returned `429 user_busy`. There were no `capacity` or `quota` rejections. For example, user 2 sent a request at 5.001 seconds and received the full reply at 25.966 seconds. That request was still running when the user sent the next one at 25.010 seconds. Times below are in seconds from the start of the trial. Overlap was calculated from the raw timestamps before rounding to three decimal places.
 
-| 被拒请求 | 用户 | 上一条开始 | 新请求发出 | 上一条结束 | 重叠时间 |
+| Rejected request | User | Previous request started | New request sent | Previous request ended | Overlap |
 |---|---:|---:|---:|---:|---:|
 | 6 | 2 | 5.001 | 25.010 | 25.966 | 0.956 |
 | 7 | 3 | 10.004 | 30.010 | 35.020 | 5.011 |
 | 8 | 4 | 15.004 | 35.008 | 40.601 | 5.593 |
 | 9 | 1 | 20.012 | 40.011 | 43.413 | 3.402 |
 
-请求到达率表示客户端发送的频率。把等待最后一条回复的时间也计入，两档分别历时 99.14 和 72.32 秒。高档只统计成功响应时排除了 4 条被拒请求，剩余请求之间的竞争也变小，因此不能由其较低的响应中位数推断服务变快。每分钟 10 次这一档没有单独做定速验证。不同的用户分布、突发流量、更长的历史和输出长度都会改变可持续速率。
+The arrival rate describes how often the client sent requests. Including the wait for the final response, the two trials lasted 99.14 and 72.32 seconds, respectively. At the higher rate the median excludes the 4 rejected requests, and the remaining requests faced less competition. The lower median therefore provides no evidence of a speedup. There was no separate fixed-rate test at 10 requests per minute. User distribution, bursts of traffic, longer conversation histories and response length can all change the sustainable rate.
 
-## 运行条件与复现
+## Configuration and reproduction
 
-- [CDK 配置](../../cdk/configuration.py)使用单个推理任务，4 vCPU、8 GiB 内存、4 线程，4 个槽共享 8192 tokens。Qwen3.5-2B-Q4_K_M GGUF，关闭 thinking。网关使用 0.5 vCPU 和 1 GiB 内存。通过 CloudFront HTTPS 域名调用 `/v1/chat`。
-- [全局准入和每用户限制](../../services/gateway/app/admission.py)保持开启。全局并发 4，每个身份并发 1，每分钟 30 个请求、12000 输入 tokens、2000 输出 tokens。
-- [复测步骤](../../RUNBOOK.md#云端吞吐与容量复测)与[运行参数](complete.json)。仅保留匿名数字和隐去域名的课程输出。此次临时部署使用 `retain_data=false`，测试数据随栈清理。
+- The [CDK configuration](../../cdk/configuration.py) used one inference task with 4 vCPUs, 8 GiB of memory, 4 threads and 4 slots sharing 8192 tokens. The model was Qwen3.5-2B-Q4_K_M GGUF with thinking disabled. The gateway used 0.5 vCPU and 1 GiB of memory. Clients called `/v1/chat` through the CloudFront HTTPS domain.
+- [Global admission control and per-user limits](../../services/gateway/app/admission.py) remained enabled. The service allowed 4 concurrent requests globally and 1 per identity. Per-minute allowances per identity were 30 requests, 12000 input tokens and 2000 output tokens.
+- See the [reproduction steps](../../RUNBOOK.md#retest-aws-throughput-and-capacity) and [run parameters](complete.json). The records contain anonymized numeric data and course output with the domain redacted. The temporary deployment used `retain_data=false` so the test data was removed with the stack.
 
-## 销毁核对
+## Teardown verification
 
-以下均为 2026-12-16 美国东部时间。测试脚本退出后通过 `finally` 立即执行 `cdk destroy`。
+All times below are US Eastern time on 2026-12-16. A `finally` block invoked `cdk destroy` as soon as the test script exited.
 
-| 时间 | 事件 |
+| Time | Event |
 |---|---|
-| 14:52:46.114 | 完成第二档定速测试并保存结果 |
-| 14:52:47.057 | 发起销毁，距测试完成约 0.94 秒 |
-| 14:53:10 | 已删除本次上传的模型对象和临时私有 S3 桶 |
-| 15:08:21 | CDK 报告销毁成功 |
-| 15:08:36 | 清理本次新增的 3 个 ECR 镜像、2 个 CDK 引导桶文件和 2 个自动创建的日志组，复核原有资产 |
-| 15:08:48 | 按栈 ID 确认 CloudFormation 状态为 `DELETE_COMPLETE`，完成独立复查 |
+| 14:52:46.114 | Finished the second fixed-rate trial and saved the results |
+| 14:52:47.057 | Initiated teardown about 0.94 seconds after testing ended |
+| 14:53:10 | Deleted the uploaded model object and temporary private S3 bucket |
+| 15:08:21 | CDK reported successful destruction |
+| 15:08:36 | Removed 3 new ECR images, 2 new CDK bootstrap bucket files and 2 automatically created log groups, then rechecked existing assets |
+| 15:08:48 | Confirmed CloudFormation status `DELETE_COMPLETE` by stack ID and finished the independent check |
 
-已复查 ECS 集群与运行任务、CloudFront 分配及 VPC Origin、两个 ALB、Redis、DynamoDB 会话表、Cognito 用户池、两项临时密钥的删除状态，以及 VPC、NAT 网关、弹性 IP 和模型桶。保留原有 `CDKToolkit`。测试期间产生的 AWS 费用仍可能出现在账单上。
+The final check covered the ECS cluster and running tasks, CloudFront distribution and VPC origin, both ALBs, Redis, the DynamoDB conversation table, Cognito user pool, the deletion status of two temporary secrets, the VPC, NAT gateway, Elastic IP and model bucket. The existing `CDKToolkit` stack was preserved. Charges incurred during the test may still appear on the AWS bill.

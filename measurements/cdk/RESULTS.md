@@ -1,31 +1,31 @@
-# CloudFront 版 CDK 离线验收
+# Offline CDK verification for CloudFront
 
-2026-12-16 在项目 `.design` 下验证 [LlmServingStack](../../cdk/stack.py)。合成时禁用 AWS 配置、凭据和元数据查询，使用 `cdk synth --no-lookups`。没有执行 AWS 部署、差异检查、上传或镜像发布。
+On 2026-12-16, [LlmServingStack](../../cdk/stack.py) was validated in the project's `.design` environment. Synthesis ran with `cdk synth --no-lookups`, with AWS configuration, credentials and metadata lookups disabled. The offline checks involved no AWS deployment, stack diff, upload or image publication.
 
-## 合成结果
+## Synthesis results
 
-| 本机配置 | 资源数 | 模板检查 |
+| Local configuration | Resources | Template checks |
 |---|---:|---|
-| 默认 | 84 | 业务输入只有 `ModelBucket`。CloudFront 开启 IPv4 与 IPv6。两个 ALB 均为私有 |
-| 指定模型桶，IPv4 测试网段 `192.0.2.128/25` | 85 | 增加一个检查访问者 IP 的 CloudFront Function，关闭 IPv6。另验证单槽、15 秒网关 ALB 空闲超时和实验数据删除策略 |
+| Defaults | 84 | `ModelBucket` was the only application parameter. CloudFront enabled IPv4 and IPv6. Both ALBs were private. |
+| Explicit model bucket and IPv4 test range `192.0.2.128/25` | 85 | The template added a CloudFront Function to check viewer IP addresses and disabled IPv6. Checks also confirmed a single slot, a 15-second gateway ALB idle timeout and the deletion policy for temporary lab data. |
 
-两次合成都没有缺失上下文。每份模板包含 16 项输出和 3 个 Linux AMD64 镜像构建定义。`ChatBaseUrl` 由 `https://` 和 CloudFront 分配的域名组成，`CloudFrontDomain` 和 `DistributionId` 分别是域名和分配 ID。无需自备证书和托管区。真实域名在部署后才可获取。
+Both syntheses had all required context. Each template defined 16 outputs and 3 Linux AMD64 image builds. `ChatBaseUrl` combines `https://` with the domain name that CloudFront assigns. `CloudFrontDomain` and `DistributionId` expose the domain name and distribution ID, respectively. No custom certificate or hosted zone is required. The actual domain name becomes available after deployment.
 
-`cfn-lint` 1.63.0 按 `us-east-1` 检查两份模板，均为 0 个错误、1 条 `W3005` 警告。CDK 为安全组查询辅助 Lambda 同时生成了执行角色的 `DependsOn` 和 `Fn::GetAtt`。二者指向同一角色，静态检查因警告返回退出码 4。保留 CDK 默认依赖，没有屏蔽该警告。CLI 另有未设置可选特性标志的提示。
+For `us-east-1`, `cfn-lint` 1.63.0 reported 0 errors and 1 `W3005` warning per template. For the Lambda function that looks up the security group, CDK generated both a `DependsOn` dependency and a `Fn::GetAtt` reference to the same execution role. The warning caused the linter to exit with code 4. The templates kept CDK's default dependency and the warning remained visible. The CLI also reported unset optional feature flags.
 
-## 回归与验证范围
+## Regression coverage
 
-- [25 项 CDK 测试](../../tests/test_cdk.py)覆盖默认 HTTPS、访问来源、私有子网和安全组、回源、认证、权限、任务依赖、保留策略和参数校验。Node.js 在本机运行模板内的 CloudFront Function，检查网段边界、网段外 IP 和 IPv6。
-- [入口](../../cdk/https_endpoint.py)设置 `CachingDisabled`、`AllViewerExceptHostHeader`，并在响应中要求客户端禁止存储。回源读取超时为 120 秒，关闭自动压缩，未设置整段响应完成时限。模板校验检查了这些配置及 GET、POST、DELETE 的路径组合。
-- [11 项指标测试](../../tests/test_metrics.py)覆盖网关事件。看板共 14 个图表，其中新增 CloudFront 请求量和错误率两图，保留 3 个告警。
-- 完整回归使用本机 Docker 临时 Redis，最终 **175 项通过**，包括上述测试。首次运行与两个 CDK 合成进程重叠，一项 1.2 秒的 Redis 租约续期测试出现计时失败。未修改租约代码或测试，独立重跑完整套件通过后，该用例又单独连续通过 3 次。Starlette 测试客户端另有 1 条 httpx 弃用提示。
+- The [25 CDK tests](../../tests/test_cdk.py) covered default HTTPS, viewer access restrictions, private subnets and security groups, origin settings, authentication, permissions, task dependencies, retention policies and parameter validation. Node.js ran the CloudFront Function from the template locally to check addresses at the range boundaries, outside the range and on IPv6.
+- The [CloudFront endpoint](../../cdk/https_endpoint.py) uses `CachingDisabled` and `AllViewerExceptHostHeader` and instructs clients to avoid storing responses. It sets the origin read timeout to 120 seconds, disables automatic compression and leaves the overall response completion timeout unset. Template checks covered these settings and the route combinations for GET, POST and DELETE.
+- The [11 metrics tests](../../tests/test_metrics.py) covered gateway events. The dashboard contained 14 charts, including two new charts for CloudFront request volume and error rates. The 3 existing alarms remained in place.
+- The full regression suite at the time of this run used a temporary Redis container in local Docker. **All 175 tests passed**, including the checks above. The first run overlapped with two CDK synthesis processes, and one timing check for a 1.2-second Redis lease renewal failed. The full suite passed on a separate run with the same lease code and tests. The affected test then passed 3 consecutive runs in isolation. Starlette's test client also emitted 1 deprecation warning about httpx.
 
-从项目目录复现，先按[部署手册](../../RUNBOOK.md#30-离线检查)准备 `$python`。完整回归需要 Docker Desktop。
+To run the current full regression suite from the project root in Git Bash, set `PYTHON` as described in [section 0](../../RUNBOOK.md#0-set-up-each-git-bash-terminal) and start Docker Desktop. The suite has grown since this measurement. For just the [offline CDK checks](../../RUNBOOK.md#30-check-cdk-offline), the Docker engine can stay off.
 
-```powershell
-& $python -B -m pytest -q -p no:cacheprovider --tb=short tests -W error::RuntimeWarning
+```bash
+"$PYTHON" -B -m pytest -q --full -p no:cacheprovider --tb=short tests -W error::RuntimeWarning
 ```
 
-## 后续云端验证
+## Follow-up cloud verification
 
-本机合成不执行 CloudFront 服务安全组的动态查询。模板和本地网关测试无法证明真实 CloudFront 的证书、Cognito 签发、跨用户缓存隔离、SSE 首块到达时间或云端吞吐量。后续[真实 AWS 对话验证](../aws-smoke/RESULTS.md)记录了 Redis 节点数修复、Cognito 机器令牌与 SSE 实测。真人身份测试见[部署后验收](../../RUNBOOK.md#36-部署后验收)。
+Local synthesis does not perform the dynamic lookup for the CloudFront service security group. Validating the live CloudFront certificate, Cognito token issuance, cache isolation between users, time to first SSE chunk and cloud throughput requires a deployed service. The subsequent [AWS chat verification](../aws-smoke/RESULTS.md) documents the Redis node count fix and the results for a Cognito machine token and SSE. See the [post-deployment checks](../../RUNBOOK.md#36-verify-the-deployment) for testing human identities.

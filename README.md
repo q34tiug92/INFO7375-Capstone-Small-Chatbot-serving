@@ -1,21 +1,25 @@
-# INFO7375 Capstone Core: LLM Serving ("Design Claude")
+# INFO7375 Capstone Core · LLM Serving ("Design Claude")
 
-> **Project status** — See [RUNBOOK §2](RUNBOOK.md#2-验证本地-fastapi-网关) for the authenticated gateway.
+This project serves Qwen3.5-2B (Q4_K_M GGUF) with llama.cpp and a FastAPI gateway.
+Start with the [Git Bash setup for Windows](RUNBOOK.md#0-set-up-each-git-bash-terminal).
+If the weights are already in `models/`, go straight to the [local checks](RUNBOOK.md#21-run-the-automated-checks).
+
+> **Project status** — See [RUNBOOK §2](RUNBOOK.md#2-test-the-local-fastapi-gateway) for the authenticated gateway.
 > The local version requires a signed access token, accepts one new user message per request,
 > and stores complete turns in DynamoDB Local by verified owner and conversation ID.
 > Docker Desktop runs both Redis and DynamoDB Local. The gateway meters requests,
 > input tokens and generated tokens per owner. By default it admits one active
 > request per owner and four across all owners sharing the same Redis namespace.
 > The local gateway screens incoming messages and outgoing response chunks by default.
-> See the [Scenario D comparison](measurements/local-safety/RESULTS.md) and [local test instructions](RUNBOOK.md#24-提示注入与安全过滤).
+> See the [Scenario D comparison](measurements/local-safety/RESULTS.md) and [local test instructions](RUNBOOK.md#24-test-prompt-injection-and-safety-filters).
 > The [local A, B, C, E and F measurements](measurements/local-break/RESULTS.md) include request outcomes,
-> sampled model queues and limits of the local simulations. See [RUNBOOK §2.5](RUNBOOK.md#25-本地故障实验) to reproduce them.
+> sampled model queues and limits of the local simulations. See [RUNBOOK §2.5](RUNBOOK.md#25-run-local-fault-experiments) to reproduce them.
 > See the [local B and F retest](measurements/local-bf-20261216/RESULTS.md) for long-prompt admission,
-> dedicated generation workers, and per-request thinking budgets. [Run these trials](RUNBOOK.md#b-与-f-的本地复测).
-> [Full Docker instructions](RUNBOOK.md#23-可选的全-docker-测试) cover the tested four-container setup.
-> [Runtime settings](RUNBOOK.md#26-网关环境配置) select either local services or Cognito, DynamoDB and TLS Redis.
+> dedicated generation workers, and per-request thinking budgets. [Run these trials](RUNBOOK.md#retest-b-and-f-locally).
+> [Full Docker instructions](RUNBOOK.md#23-run-all-four-services-in-docker) cover the tested four-container setup.
+> [Runtime settings](RUNBOOK.md#26-configure-the-gateway-environment) select either local services or Cognito, DynamoDB and TLS Redis.
 > The [CDK stack](cdk/stack.py) and AWS adapters have passed [offline checks](measurements/cdk/RESULTS.md).
-> See [RUNBOOK §3](RUNBOOK.md#3-部署到-aws) for the model bucket, CloudFront URL,
+> See [RUNBOOK §3](RUNBOOK.md#3-deploy-to-aws) for the model bucket, CloudFront URL,
 > Cognito setup and verification steps. The [AWS smoke test](measurements/aws-smoke/RESULTS.md)
 > verified Cognito machine authentication, JSON chat and SSE follow-up through CloudFront.
 > The [AWS benchmark](measurements/aws-throughput/RESULTS.md) compares the single-request
@@ -25,9 +29,7 @@
 
 From the project root with `.design` active, run `python -m pytest -q` for the 60 core cases,
 `python -m pytest -q -m "not core"` for the other 219, or `python -m pytest -q --full` for all 279.
-These [local regression tests](RUNBOOK.md#pytest-回归测试) use Docker Redis and offline CDK synthesis.
-
-This course project serves Qwen3.5-2B (Q4_K_M GGUF) on CPU with llama.cpp and a FastAPI gateway.
+These [local regression tests](RUNBOOK.md#pytest-regression-tests) use Docker Redis and offline CDK synthesis.
 
 ## Architecture
 
@@ -87,11 +89,10 @@ slots_needed          = arrival_rate x seconds_per_request
 max_sustainable_rate  = slots / seconds_per_request
 ```
 
-Same as the Week 4 connection pool rule, with generation time instead of
-query time. One request holds one slot for its whole generation. One
-difference from a DB pool: busy slots share the same vCPUs, so adding slots
-makes each request slower. Measure both effects with
-`scripts/measure_throughput.py`.
+Apply the Week 4 connection pool rule to generation time. One request holds
+one slot for its entire generation. On the CPU deployment, busy slots share
+the same vCPUs, so adding slots can increase per-request latency. Measure
+latency and aggregate throughput with [measure_throughput.py](scripts/measure_throughput.py).
 
 ## Comparison with Week 4
 
@@ -99,12 +100,16 @@ makes each request slower. Measure both effects with
 |---|---|---|
 | Scarce resource | DB connections in a shared pool | Decode slots and vCPUs in llama-server |
 | Cost of one request | ~10-100 ms of a connection | ~5-30 s of a slot (measure yours) |
-| Load test rates | 100/s collapse, 20/s containment | ~2/s collapse, ~0.3/s containment |
+| Example load test rates | 100/s collapse, 20/s containment | ~2/s collapse, ~0.3/s containment |
 | Unit of rate limiting | Requests | Tokens (one request can be 50 or 5,000) |
 | Primary instrument | Internal ALB latency per service | Slots busy vs queued, TTFT p99 |
 | Timeout risk | Long timeouts hold connections | ALB idle timeout cuts silent responses |
 | Cold start | Seconds (small image) | Model download + load before healthy |
 | Failure that stays up but is wrong | Payment 402s | Safety filter bypass |
+
+The bundled course files use [0.5 requests/s for collapse](load-test/load-test.yml#L19)
+and [0.05 requests/s for containment](load-test/load-test-containment.yml#L19).
+Use those rates when reproducing the recorded AWS experiments.
 
 ## Repo layout
 
@@ -121,6 +126,6 @@ scripts/break_local*.py  local adapters for the course failure scenarios
 scripts/break_aws*.py    authenticated CloudFront experiments and metrics
 compose.local.yml        authenticated four-container local application
 tests/                   gateway, AWS adapter and CDK regression tests
-measurements/            local experiment results
-RUNBOOK.md               PowerShell setup, offline checks, AWS deployment and teardown
+measurements/            local and AWS experiment reports and data
+RUNBOOK.md               Git Bash setup, offline checks, AWS deployment and teardown
 ```

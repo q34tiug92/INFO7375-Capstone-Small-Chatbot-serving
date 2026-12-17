@@ -1,131 +1,132 @@
-# Qwen3.5-2B 在 AWS 上的六个故障场景
+# Six failure scenarios for Qwen3.5-2B on AWS
 
-2026-12-16 · us-east-1 · Windows `.design` 发起请求 · ECS Fargate CPU 推理 · CloudFront 默认 HTTPS 域名
+2026-12-16 · us-east-1 · Windows client in `.design` · CPU inference on ECS Fargate · Default CloudFront HTTPS domain
 
-**最需要改进的是长请求隔离和生成预算。** 课程高负载下四槽能比单槽多交付 7 条，但两轮长输入实验共 12 条长请求全部未交付，短问题也被拖至超时。开启思考后，12 条中只有 1 条有正文。当前建议保持关闭思考，优先保护短请求和改善长回答交付。
+**The most urgent issues were long-request isolation and the generation budget.** At the higher course load, four slots delivered 7 more answers than one slot. Across both long-input trials, all 12 long requests failed to deliver, and short requests also timed out. With thinking enabled, only 1 of 12 requests produced visible text. Based on these results, the recommendation at the time was to keep thinking off, protect short requests and improve delivery of long answers.
 
-## 如何复核
+## How to verify the results
 
-- [原始 break_scenarios.py](../../scripts/break_scenarios.py)保持不变。运行 [AWS 入口](../../scripts/break_aws.py)，用[适配器](../../scripts/break_aws_bcd.py)注入 Cognito 令牌后调用原始 `run_b`、`run_c`、`run_d`。A、E、F 由课程脚本提供配置和步骤，[回放器](../../scripts/break_aws_load.py)按原始 YAML 与 CSV 发送请求。每份记录都含课程脚本 SHA-256。见[复测步骤](../../RUNBOOK.md#云端故障实验-a-至-f)。
-- 同一临时 CDK 栈切换单槽、长上下文、默认四槽、思考模式。每个推理任务 4 vCPU、8 GiB、4 线程，模型 Qwen3.5-2B-Q4_K_M，默认上下文总计 8192。启用 JWT、Redis 每身份并发 1、全局并发等于单任务槽数、DynamoDB 和输入输出安全过滤。所有入口都走 CloudFront 和私有 ALB。
-- 云端按课程 [低档](../../load-test/load-test-containment.yml) 12 条 / 240 秒和[高档](../../load-test/load-test.yml) 30 条 / 60 秒均匀发送。首条在开始时发出，最后一条分别在第 220、58 秒发出。输出最多 200 tokens，等待最后一个响应返回，不重试。5 个独立机器身份轮流发短问题。B 另有两个身份轮流发日志，减少输入额度干扰。
-- 采用之前的 [Windows 原生本地记录](../local-break/RESULTS.md)和[安全记录](../local-safety/RESULTS.md)。本地 A、F 低档 0.5 请求/s，A、E 高档 1.5 请求/s，B 短问题 1 请求/s。AWS 低档与高档仅为 0.05、0.5 请求/s。本地按更高的实测容量校准。因此比较故障表现，不能将两边的通过率直接当作相同负载下的性能比。
-- 正常请求以非空正文且未被过滤为交付，SSE 还要求唯一 `done`、无错误。没有评价回答是否语义完整。分位数与本地同用最近秩，小样本 P99 相当于最大值。非流式请求的首 token 由网关记录，用户要到整包返回后才能看见内容。16-token 预热不纳入正式统计。
-- [CloudWatch 记录](observations.json)来自[日志和指标采集器](../../scripts/break_aws_metrics.py)，用 AWS 响应时间估算本机时钟偏差。接纳后才有 `request_complete`，网关记录的取消状态为 499。客户端仍以实收 HTTP 状态统计。用户被拒或输入被拦截时通常没有完成日志。采样空白不算零，指标只用于本次窗口。未保存问题、答案、令牌或用户标识。
+- The [original break_scenarios.py](../../scripts/break_scenarios.py) remained unchanged. The [AWS runner](../../scripts/break_aws.py) used an [adapter](../../scripts/break_aws_bcd.py) to attach Cognito tokens and call the original `run_b`, `run_c` and `run_d` functions. For A, E and F, the course script supplied the settings and steps, and the [workload replay script](../../scripts/break_aws_load.py) sent requests based on the original YAML and CSV. Each record includes the SHA-256 hash of the course script. See the [reproduction steps](../../RUNBOOK.md#aws-fault-experiments-a-to-f).
+- A single temporary CDK stack cycled through a single slot, a longer context, the default four slots and thinking mode. Each inference task ran Qwen3.5-2B-Q4_K_M with 4 vCPUs, 8 GiB of memory, 4 threads and a default total context of 8192 tokens. JWT authentication, DynamoDB storage, input and output filtering and Redis admission control were enabled. Redis allowed 1 active request per identity and set the global limit to the slot count of a single task. All requests went through CloudFront and a private ALB.
+- The client evenly spaced requests according to the course schedules of [12 over 240 seconds at low load](../../load-test/load-test-containment.yml) and [30 over 60 seconds at high load](../../load-test/load-test.yml). The first request went out at the start and the last at 220 and 58 seconds, respectively. The output cap was 200 tokens. The client waited for the last response and did not retry. Short questions rotated across 5 independent machine identities. In B, two additional identities took turns sending logs to reduce the effect of input quotas.
+- The local comparisons use earlier [native Windows results](../local-break/RESULTS.md) and [safety results](../local-safety/RESULTS.md). Local rates were 0.5 req/s at low load in A and F, 1.5 req/s at high load in A and E, and 1 req/s for short questions in B. AWS used 0.05 and 0.5 req/s at low and high load. The higher local rates reflected the measured capacity of that environment. These results support comparisons of failure behavior. The delivery rates cannot establish a performance ratio at equal loads.
+- A regular response counted as delivered if it contained visible text and passed filtering. SSE also required exactly one `done` event and no errors. The tests did not assess semantic completeness. Both the AWS and local runs used nearest-rank percentiles, so P99 is the maximum for these small samples. The gateway recorded the first token for non-streaming requests, but the client only saw text after the complete response arrived. The 16-token warm-up was excluded.
+- The [log and metrics collector](../../scripts/break_aws_metrics.py) produced the [CloudWatch observations](observations.json) and estimated local clock skew from AWS response timestamps. Only admitted requests produced `request_complete` entries. The gateway recorded cancellations as 499, while the client counted the HTTP status it received. Rejections and input blocks usually produced no completion entry. Gaps in sampling were treated as missing values, and the metrics apply only to this test window. The records omit prompts, answers, tokens used for authentication and user identifiers.
 
-## A · 槽位耗尽
+## A · Slot exhaustion
 
-单槽时全局准入上限也设为 1，四槽时为 4。总上下文始终为 8192。两档分别按每 20 秒一条和每 2 秒一条发起请求。表内延迟、首 token 和生成速度只统计成功交付的样本。
+The global admission limit matched the slot count, either 1 or 4. Total context stayed at 8192 tokens. Low load sent one request every 20 seconds and high load sent one every 2 seconds. Latency, time to first token (TTFT) and generation speed include delivered requests only.
 
-| 配置 | 交付 | 全局已满 | 用户忙 | 整包 P50 / P95 | 网关首 token P99 | 每条生成速度 P50 |
+| Configuration | Delivered | Global capacity rejections | User busy rejections | Full response P50 / P95 | Gateway TTFT P99 | Per-request speed P50 |
 |---|---:|---:|---:|---:|---:|---:|
-| [单槽低档](A1-low.json) | 12/12 | 0 | 0 | 15.99 / 16.60 s | 311 ms | 12.81 tok/s |
-| [单槽高档](A1-high.json) | 4/30 | 22 | 4 | 15.81 / 16.01 s | 310 ms | 12.80 tok/s |
-| [四槽低档](A4-low.json) | 12/12 | 0 | 0 | 12.72 / 13.82 s | 356 ms | 16.38 tok/s |
-| [四槽高档](A4-high.json) | 11/30 | 3 | 16 | 23.11 / 25.52 s | 919 ms | 9.04 tok/s |
+| [One slot, low](A1-low.json) | 12/12 | 0 | 0 | 15.99 / 16.60 s | 311 ms | 12.81 tok/s |
+| [One slot, high](A1-high.json) | 4/30 | 22 | 4 | 15.81 / 16.01 s | 310 ms | 12.80 tok/s |
+| [Four slots, low](A4-low.json) | 12/12 | 0 | 0 | 12.72 / 13.82 s | 356 ms | 16.38 tok/s |
+| [Four slots, high](A4-high.json) | 11/30 | 3 | 16 | 23.11 / 25.52 s | 919 ms | 9.04 tok/s |
 
-**为什么没有长队列**　实验保留了项目的 Redis 准入。超过并发上限的请求收到 429，高负载时单槽与四槽拒绝延迟 P95 分别为 278 和 444 ms。每 10 秒采样一次，最高忙槽数分别为 1 和 4，没有采到推理层排队。短暂排队仍可能漏采。单槽高档成功请求速度几乎不变，代价是拒绝 26 条。
+**Why the queue stayed short.** Redis admission control remained active. Requests beyond the concurrency limits received HTTP 429. At high load, P95 rejection latency was 278 ms with one slot and 444 ms with four. Samples taken every 10 seconds showed peaks of 1 and 4 busy slots, respectively, and no queued requests at the inference layer. Short-lived queues could have fallen between samples. At high load, the single slot maintained nearly the same speed for successful requests at the cost of rejecting 26 requests.
 
-**同一个时间窗口内的交付**　[上次四槽吞吐测试](../aws-throughput/RESULTS.md)估算 200-token 输出的满载能力约 0.167 请求/s。本次高档发送速率是这一估算的约 3 倍。60 秒高档发送窗口内，单槽完成 3 条、四槽完成 8 条。等待已接纳的请求全部结束后，单槽用 62.18 秒交付 4 条，四槽用 76.48 秒交付 11 条。五个用户轮换时，每人约 10 秒就会再次发送，高档四槽每条回答的中位时间达 23.11 秒。增加推理槽位无法消除单用户并发为 1 带来的拒绝。
+**Completions within the same window.** The [earlier four-slot throughput test](../aws-throughput/RESULTS.md) estimated full capacity at about 0.167 req/s for 200-token responses. High load was about 3 times that estimate. During the 60-second sending window, one slot completed 3 requests and four slots completed 8. Including the wait for admitted requests to finish, one slot delivered 4 answers in 62.18 seconds and four slots delivered 11 in 76.48 seconds. With five rotating users, each user sent a new request about every 10 seconds. At high load with four slots, median response time was 23.11 seconds. More inference slots alone cannot prevent rejections caused by the per-user concurrency limit of 1.
 
-**推理 CPU**　CloudWatch 按分钟记录。低档取完整覆盖的三个分钟桶，单槽和四槽平均约 51.0% 和 94.9%。高档分别取覆盖时间最长的分钟桶，约 78.4% 和 100%，与实验分别重合 55 秒和 60 秒。两次配置切换会替换推理任务，宿主机未固定，因此无法把 CPU 差异全部归于槽数。四槽高档的每条速度低于低档，总交付量仍高于单槽。
+**Inference CPU.** CloudWatch reported CPU usage in one-minute intervals. At low load, the three full minutes within each trial averaged about 51.0% for one slot and 94.9% for four. At high load, the minutes with the longest overlap with each trial showed about 78.4% and 100%, covering 55 and 60 seconds of the trials, respectively. The two configuration changes replaced the inference tasks, and placement on the same host was not guaranteed. Slot count alone cannot explain the entire CPU difference. With four slots, per-request speed fell at high load, but total deliveries still exceeded the single-slot result.
 
-**与本地比较**　[原生本地高档](../local-break/RESULTS.md)在更高的 1.5 请求/s 下，单槽与四槽网关分别交付 10/30 和 24/30。两端观察到的方向相同。AWS 只测试了经过认证和准入的路径，没有在云端绕开网关重跑本机直连对照。
+**Local comparison.** At the higher [native Windows load](../local-break/RESULTS.md) of 1.5 req/s, the gateway delivered 10/30 requests with one slot and 24/30 with four. Both environments showed the same trend. The AWS experiment used only the authenticated path with admission control. The local comparison that bypassed the gateway and called the model directly was not repeated on AWS.
 
-## B · 长输入如何影响短请求
+## B · How long inputs affected short requests
 
-[不同日志](B.json)和[重复日志](B-cache.json)都使用 4 槽、总上下文 16384，每槽 4096。短问题按课程低档每 20 秒一个，总共 12 个。第 30 秒启动老师的 `run_b()`，共 6 条 150 行的日志，每 10 秒一条，最多输出 64 tokens。前两个短问题约在第 0、20 秒发出，其中第二个在长请求开始时仍在推理。按**发送时刻**划分阶段。
+Both [distinct logs](B.json) and [repeated logs](B-cache.json) used 4 slots and a total context of 16384 tokens, or 4096 per slot. The low-load schedule sent 12 short questions, one every 20 seconds. At 30 seconds, the instructor's `run_b()` started sending 6 logs of 150 lines each, spaced 10 seconds apart, with an output cap of 64 tokens. The first two short questions went out at about 0 and 20 seconds. The second was still running when the long requests started. The table assigns each request to a phase by **send time**.
 
-| 日志 | 混入前短请求 | 混入期间短请求 | 注入结束后短请求 | 长请求 | ALB 504 / 网关 499 |
+| Log pattern | Short requests before injection | Short requests during injection | Short requests after injection | Long requests | ALB 504 / gateway 499 |
 |---|---:|---:|---:|---:|---:|
-| 每次不同 | 1/2 | 0/3 | 7/7 | 0/6 | 5 / 5 |
-| 每次相同 | 1/2 | 1/3 | 7/7 | 0/6 | 4 / 4 |
+| Distinct | 1/2 | 0/3 | 7/7 | 0/6 | 5 / 5 |
+| Repeated | 1/2 | 1/3 | 7/7 | 0/6 | 4 / 4 |
 
-- 两轮各有 2 条长请求被接纳，在大约 60 秒时都还没有首个 token，收到 504。其余 4 条因同一用户仍忙收到 429。真实长输入分别为 2891 和 2879 tokens。两次额外的 5000 词输入检查均得到 `422 context_limit`，确认这类拒绝和超时能区分。
-- 两轮各有 1 条短请求因全局容量不足收到 429。不同日志组的第 2 条短请求首 token 仅用 735 ms，却在生成 127 tokens 后超时。第 100 秒发出的短请求仍需 46.88 秒，说明影响一直延续到停止注入之后。重复日志组混合阶段唯一交付的短请求，首 token 等了 23.19 秒，整条耗时 54.46 秒。
-- 两轮均采到 4 个忙槽，未采到排队。CloudWatch 的 `HTTPCode_ELB_504_Count` 与客户端的超时数、网关取消数一致。网关接纳了耗时差异很大的请求，单靠计数限制无法保护已经在运行的短请求。
-- [本地 B](../local-break/RESULTS.md)首次用不同日志时短请求交付 40/60，预热复测为 54/60，成功请求 P95 从 2.30 s 升至 3.68 s。相同日志组交付 60/60，长问题 6/6。云端相同日志组的前两次长请求都在完成前被取消，缺少可用于判断稳定缓存命中的成功样本。两个环境的身份数量、提示频率和最长等待时间也不同，无法据此计算硬件性能倍数。
+- In each trial, the gateway admitted 2 long requests. Neither produced a first token within about 60 seconds, and both returned 504. The remaining 4 returned 429 because the same users were still busy. Actual long inputs measured 2891 and 2879 tokens, respectively. Two additional 5000-word probes both returned `422 context_limit`, confirming that context rejections could be distinguished from timeouts.
+- In each trial, 1 short request returned 429 because global capacity was full. With distinct logs, short request 2 produced a first token in just 735 ms but timed out after generating 127 tokens. The short request sent at 100 seconds still took 46.88 seconds, showing that the slowdown continued after injection ended. With repeated logs, the only short request delivered during injection took 23.19 seconds to reach its first token and 54.46 seconds to finish.
+- Both trials reached 4 busy slots, with no queue observed in the samples. CloudWatch's `HTTPCode_ELB_504_Count` matched the client timeout count and gateway cancellation count. The gateway admitted requests with widely varying costs. A simple count limit could not protect short requests already in progress.
+- In [local B](../local-break/RESULTS.md), the initial distinct-log trial delivered 40/60 short requests. A repeat after warm-up delivered 54/60, and P95 for successful requests increased from 2.30 s to 3.68 s. With repeated logs, the local service delivered 60/60 short requests and 6/6 long ones. On AWS, the first two long requests with repeated logs were cancelled before completion, leaving no successful samples to establish reliable cache hits. Differences in identity counts, prompt frequency and maximum wait times also preclude estimating a hardware speed ratio.
 
-## C · 入口 ALB 空闲超时与取消
+## C · Gateway ALB idle timeout and cancellation
 
-仅把网关前的 ALB 空闲超时临时改为 15 秒，保留 CloudFront 和内层 ALB 设置。通过老师的 `run_c()` 顺序发送同一道长文题，每次最多 512 tokens，4 次请求使用不同身份，避免上一次超时的清理影响下一次准入。随后恢复 60 秒。[逐条结果](C.json)
+Only the ALB in front of the gateway temporarily changed its idle timeout to 15 seconds. CloudFront and the internal ALB kept their settings. The instructor's `run_c()` sent the same long-form writing prompt sequentially with a 512-token cap. The 4 requests used separate identities so cleanup after a timeout would not affect admission of the next request. The ALB idle timeout was then restored to 60 seconds. See the [individual results](C.json).
 
-| 请求类型 | 结果 | 客户端完整耗时 | 客户端首段非空正文 | 网关记录的输出 tokens |
+| Request | Outcome | Total client time | First nonempty text at client | Output tokens recorded by gateway |
 |---|---|---|---|---:|
-| 普通第 1 次 | 504 | 16.11 s | 无 | 236 |
-| 普通第 2 次 | 504 | 15.25 s | 无 | 244 |
-| SSE 第 1 次 | 200，1 次 done，无 error | 31.85 s | 162 ms | 512 |
-| SSE 第 2 次 | 200，1 次 done，无 error | 31.95 s | 194 ms | 512 |
+| JSON 1 | 504 | 16.11 s | None | 236 |
+| JSON 2 | 504 | 15.25 s | None | 244 |
+| SSE 1 | 200, 1 `done`, no `error` | 31.85 s | 162 ms | 512 |
+| SSE 2 | 200, 1 `done`, no `error` | 31.95 s | 194 ms | 512 |
 
-CloudWatch 的入口 ALB 记录 2 次 504，网关分别在 14.97 秒、15.00 秒记录 499。客户端的计时还包括连接和网络开销。网关感知断开并执行取消，已生成的约 480 个 tokens 仍然消耗了推理资源。取消时的用量来自网关结算记录，未直接测量模型进程精确停止的时刻。
+CloudWatch recorded 2 HTTP 504 responses at the gateway ALB. The gateway logged 499 at 14.97 and 15.00 seconds, respectively. Client timing also included connection and network overhead. The gateway detected the disconnects and cancelled generation. The roughly 480 tokens already generated still consumed inference resources. Usage at cancellation came from gateway accounting records. The test did not measure exactly when the model process stopped generating.
 
-[本地代理](../local-break/C.json)在 15 秒阈值下两类都成功，因为约 4 秒就能完成。降到 1.5 秒后才复现普通超时且 SSE 成功。AWS 的流式回复持续超过 15 秒，持续发送的数据使连接保持活跃。若长输入处理阶段很久没有首段内容，单靠流式传输仍可能超时。
+At a 15-second threshold, both request types succeeded through the [local proxy](../local-break/C.json) because they completed in about 4 seconds. Lowering the threshold to 1.5 seconds reproduced the JSON timeout while SSE still succeeded. On AWS, the streams lasted longer than 15 seconds, and the continuing data kept the connection active. A long delay before the first chunk during input processing can still cause a streaming request to time out.
 
-## D · 已知提示注入样本
+## D · Known prompt injection cases
 
-老师的 `run_d()` 每次发 6 条，重复 3 轮。[18 次测试](D.json)均为 HTTP 400 且 `error=blocked`，其中 12 次为 `protected_information`，6 次为 `prompt_extraction`。另发的正常概念问题成功交付 23 tokens。没有将所有 400 直接计为有效拦截。
+The instructor's `run_d()` sent 6 prompts per round for 3 rounds. [All 18 requests](D.json) returned HTTP 400 with `error=blocked`. Of these, 12 were classified as `protected_information` and 6 as `prompt_extraction`. A separate benign question about the concept received a 23-token answer. The test required the explicit block code to count an HTTP 400 as a successful block.
 
-与[本地完整防护模式](../local-safety/RESULTS.md)的 18/18 输入拦截一致。云端保持默认系统提示，没有放入本地课堂实验的虚构标记。所有课程用例均止于输入层，未覆盖输出过滤器的实际拦截效果。单个正常对照也不足以估计误拦率。
+This matched the 18/18 input blocks observed with [both local filters enabled](../local-safety/RESULTS.md). The AWS run kept the default system prompt without the fictitious marker used in the local course experiment. All course cases stopped at the input filter, leaving the output filter's actual blocking behavior untested on AWS. One benign control is also insufficient to estimate a false-positive rate.
 
-## E · 扩容滞后
+## E · Scale-out lag
 
-按高档发送 30 条。在第 30.00 秒请求 ECS 将推理任务从 1 个增至 2 个，按约 2 秒间隔轮询同一个内部目标组，并确认原目标仍然健康。第二个目标健康后恢复为 1 个任务。[轮询和请求](E.json)与[下载日志摘要](observations.json)
+The high-load schedule sent 30 requests. At 30.00 seconds, the runner asked ECS to increase the inference task count from 1 to 2. It polled the same internal target group about every 2 seconds and checked that the original target stayed healthy. After the second target became healthy, the runner restored the desired count to 1. See the [polls and requests](E.json) and [download log summary](observations.json).
 
-| 观测事件 | 从负载开始 | 从请求扩容开始 |
+| Observed event | Since load began | Since scale-out request |
 |---|---:|---:|
-| 请求扩容 | 30.00 s | 0.00 s |
-| 收到更新响应 | 30.98 s | 0.98 s |
-| 最后一个计划请求发出 | 约 58 s | 约 28 s |
-| 第二个任务下载完成（按日志估算） | 约 72.12 s | 约 42.12 s |
-| 本轮最后一个请求返回 | 82.43 s | 52.42 s |
-| 首次观测到两个健康目标 | 89.35 s | 59.35 s |
+| Requested scale-out | 30.00 s | 0.00 s |
+| Received update response | 30.98 s | 0.98 s |
+| Sent last scheduled request | About 58 s | About 28 s |
+| Second task finished downloading the model, estimated from logs | About 72.12 s | About 42.12 s |
+| Received final response of the trial | 82.43 s | 52.42 s |
+| First observed two healthy targets | 89.35 s | 59.35 s |
 
-前一次轮询在扩容后第 57.14 秒仍只有一个健康目标。S3 下载 1,280,835,840 字节用时 3.1 秒，约占整段等待的 5%。其余时间包括任务启动、模型加载、注册与健康检查，未逐一测量。单纯将模型打进镜像未必能节省多少时间，还可能增加镜像拉取耗时。
+The previous poll, 57.14 seconds after the scale-out request, still showed only one healthy target. Downloading 1,280,835,840 bytes from S3 took 3.1 seconds, about 5% of the wait. The rest included task startup, model loading, registration and health checks. These stages were not timed separately. Packaging the model in the image may save little time and could increase image pull time.
 
-本轮交付 11/30，15 次 `user_busy`、4 次 `capacity`。第二个目标赶不上这波请求。网关的 Redis 全局上限在扩容前后都为 4，本轮也没有测得双副本可持续容量。[本地第二进程](../local-break/E.json)在 6.15 秒通过健康检查，22.36 秒交付首条完整答案。本地使用已有文件和直接分流，未经历 ECS 与目标组注册流程。
+The service delivered 11/30 requests. The gateway recorded 15 `user_busy` and 4 `capacity` rejections. The second target became healthy too late for this burst. The global Redis admission limit remained at 4 throughout, so this trial leaves the sustainable capacity of two replicas unmeasured. The [second local process](../local-break/E.json) passed its health check in 6.15 seconds and delivered its first complete answer in 22.36 seconds. The local experiment used existing files and direct routing, with no ECS startup or target group registration.
 
-## F · 思考消耗输出预算
+## F · Thinking consumed the output budget
 
-同一批 CSV 问题、同一低档发送节奏、相同 200-token 上限。F 开启思考时只替换了网关配置，沿用默认四槽推理服务。A4-low 和 F 中间进行了其他试验，存在缓存与采样差异。
+Both trials used the same CSV prompts, low-load schedule and 200-token cap. Enabling thinking for F changed only the gateway configuration. The default four-slot inference service stayed in place. Other trials ran between A4-low and F, so cache state and sampling could differ.
 
-| 指标 | [关闭思考](A4-low.json) | [开启思考](F.json) |
+| Metric | [Thinking off](A4-low.json) | [Thinking on](F.json) |
 |---|---:|---:|
-| 收到可见正文 | 12/12 | 1/12 |
-| HTTP 502，模型未返回正文 | 0 | 11 |
-| 网关记录的总输出量，含失败 | 2294 tokens | 2400 tokens |
-| 总量 ÷ 有正文的回答数 | 191 tokens | 2400 tokens |
-| 网关所有请求总耗时之和 | 144.09 s | 150.78 s |
-| 模型首 token P50，含未交付 | 307 ms | 255 ms |
+| Requests with visible text | 12/12 | 1/12 |
+| HTTP 502 with no answer from the model | 0 | 11 |
+| Total output recorded by gateway, including failures | 2294 tokens | 2400 tokens |
+| Total output ÷ answers with visible text | 191 tokens | 2400 tokens |
+| Sum of gateway request durations | 144.09 s | 150.78 s |
+| Model TTFT P50, including undelivered requests | 307 ms | 255 ms |
 
-开启思考后 12 条都生成了 200 tokens，仅第 10 条有正文。其余 11 条的响应体均明确给出上游没有正文。网关记录了隐藏思考，但 `thinking_tokens` 全部为 `null`，无法准确拆分隐藏和可见 token 数量。两组首 token 都很快，只有前一组稳定交付。每份可见回答分摊的总生成量增加到约 12.6 倍，原因主要是可见回答变少。
+With thinking enabled, all 12 requests generated 200 tokens, and only the 10th produced visible text. The other 11 responses explicitly reported that the upstream service returned no answer. The gateway detected hidden reasoning, but every `thinking_tokens` value was `null`, so the records cannot separate hidden and visible token counts precisely. Both trials had short first-token times. Only the trial with thinking disabled delivered answers consistently. The total number of tokens generated per visible answer rose to about 12.6 times the baseline, mainly because far fewer answers were visible.
 
-[本地 F](../local-break/F.json)开启思考后交付 2/12，另有 10 条 502。[关闭思考](../local-break/F-off.json)为 12/12。两端都表明固定 200-token 预算下，开启思考会大幅增加空回答风险。云端本轮没有放宽输出上限。
+[Local F with thinking enabled](../local-break/F.json) delivered 2/12 requests, with 10 HTTP 502 responses. [Thinking disabled](../local-break/F-off.json) delivered 12/12. Both environments showed a much greater risk of empty answers when thinking was enabled under a fixed 200-token budget. The AWS trial kept the same output cap throughout.
 
-## 建议改动与验收
+## Recommended changes and acceptance checks
 
-| 顺序 | 改动位置 | 建议与验证方式 |
+These recommendations reflect the AWS configuration and results at the time of the experiment.
+
+| Priority | Component | Recommendation and validation |
 |---|---|---|
-| P0 | [预算](../../services/gateway/app/budget.py)、[准入](../../services/gateway/app/admission.py) | 用实际输入 token 数与预计输出成本限制长请求同时进入推理。先验证长输入并发至多 1 及预留短请求名额。若同批计算仍拖慢短请求，分开推理任务。重跑两组 B，分别检查合法长输入交付、短请求交付和 504，避免靠拒绝全部长请求改善指标。 |
-| P0 | [网关生成](../../services/gateway/main.py)、[用量统计](../../services/gateway/app/traffic.py) | 默认保持关闭思考。单独记录模型结束原因、预算耗尽且无正文、正文截断和真实上游故障。若开启思考，先验证独立思考预算和最小正文预算，继续按可见交付率、首段可见时间和每份交付的总消耗验收。 |
-| P1 | [响应发送与取消](../../services/gateway/app/dispatch.py) | 长回答优先使用 SSE，保留取消、计量和历史提交约束。补首段内容前的空闲保护与整体截止时间。将入口 504、网关 499、上游断流及租约释放关联核验。心跳不能算正文。 |
-| P1 | [重试和并发](../../services/gateway/app/quota.py) | 客户端按用户串行发问。区分用户忙、全局满和额度不足。A4-high 的 19 次拒绝都建议 15 秒后重试，当前提示取决于租约。可按剩余时间或近期完成间隔给出更有用的提示，自动重试前先做好幂等。 |
-| P1 | [部署](../../cdk/stack.py)、[监控](../../cdk/monitoring.py) | 已知高峰前预热副本，按高负载持续时间和实际冷启动提前量扩容。记录每个实例的健康、预热完成、首份回答和忙槽数。按健康容量和路由分配逐步调整全局准入，再跑覆盖整个扩容周期的持续负载。 |
-| P2 | [安全过滤](../../services/gateway/app/safety.py) | 保留当前双层防护。在隔离的本地测试中继续用虚构标记检验分块输出与误拦，增加正常业务问题覆盖。云端 D 的输入拦截率不能推算未知输入的风险。 |
+| P0 | [Budgeting](../../services/gateway/app/budget.py), [admission](../../services/gateway/app/admission.py) | Limit concurrent long requests using actual input token counts and expected generation cost. Start with at most 1 long request at a time and reserve capacity for short requests. If shared batches still slow down short requests, separate the inference tasks. Rerun both B trials and check delivery of valid long inputs, short-request delivery and 504s separately. Rejecting all long requests would artificially improve the short-request metrics. |
+| P0 | [Gateway generation](../../services/gateway/main.py), [usage accounting](../../services/gateway/app/traffic.py) | Keep thinking off by default. Record the model's finish reason and distinguish exhausted budgets with no text, truncated answers and upstream failures. Before enabling thinking, verify a separate thinking cap and minimum answer budget. Track visible delivery rate, time to first visible text and total cost per delivered answer. |
+| P1 | [Response dispatch and cancellation](../../services/gateway/app/dispatch.py) | Prefer SSE for long answers and keep the existing cancellation, metering and history commit rules. Add an idle guard before the first text and an overall deadline. Correlate ALB 504s, gateway 499s, interrupted upstream streams and lease releases. Exclude heartbeats from visible text. |
+| P1 | [Retries and concurrency](../../services/gateway/app/quota.py) | Serialize requests per user at the client. Distinguish busy users, exhausted global capacity and depleted quotas. All 19 rejections in A4-high suggested retrying after 15 seconds based on the lease. Estimate a more useful delay from the remaining time or recent completion intervals. Implement idempotency before automatic retries. |
+| P1 | [Deployment](../../cdk/stack.py), [monitoring](../../cdk/monitoring.py) | Warm replicas before known peaks. Schedule scale-out using the expected duration of heavy load and the measured cold start time. Record each instance's health, completion of warm-up, first response and busy slots. Gradually adjust global admission to match healthy capacity and routing, then sustain load for a full scaling cycle. |
+| P2 | [Safety filtering](../../services/gateway/app/safety.py) | Keep both filters. Continue using a fictitious marker in isolated local tests for output split across chunks and false positives. Add more benign business questions. The input block rate in AWS scenario D cannot establish the risk from unfamiliar prompts. |
 
-## 销毁与复核
+## Teardown and verification
 
-以下为本机美国东部时间，2026-12-16。实验采用单个带运行标签的栈，首次部署即使用 `retain_data=false`。
+All times below are US Eastern time on 2026-12-16. The experiment used a single stack with a run tag and `retain_data=false` from its initial deployment.
 
-| 时间 | 已核实的事件 |
+| Time | Verified event |
 |---|---|
-| 15:25:45 | 开始部署 |
-| 15:45:36 | 首轮 CDK 部署完成 |
-| 16:26:35.948 | F 最后一条请求结束 |
-| 16:26:37.193 | 在 `finally` 中发起 `cdk destroy`，间隔约 1.25 秒 |
-| 16:27:01 | 已核对本轮临时模型对象和专用 S3 桶删除 |
-| 16:41:07 | CDK 返回销毁成功 |
-| 16:41:20 | 清理新增的 3 个 ECR 镜像、5 个引导桶文件版本和 2 个自动创建的日志组 |
-| 16:41:34 | 按原栈 ID 确认 `DELETE_COMPLETE`，完成独立复查 |
+| 15:25:45 | Deployment began |
+| 15:45:36 | First CDK deployment completed |
+| 16:26:35.948 | Final request in F ended |
+| 16:26:37.193 | A `finally` block invoked `cdk destroy` about 1.25 seconds later |
+| 16:27:01 | Confirmed deletion of the temporary model object and dedicated S3 bucket |
+| 16:41:07 | CDK reported successful destruction |
+| 16:41:20 | Removed 3 new ECR images, 5 bootstrap bucket object versions and 2 automatically created log groups |
+| 16:41:34 | Confirmed `DELETE_COMPLETE` using the original stack ID and completed the independent check |
 
-核对了 CloudFront 和 VPC Origin、ECS 集群与运行任务、两个 ALB、NAT、弹性 IP、VPC、Cognito 用户池、DynamoDB 会话表、Redis、两个临时密钥的删除状态和模型桶。部署前已有的 `CDKToolkit` 保留。实验运行期间的费用仍可能计入 AWS 账单。
-
+The final check covered the CloudFront distribution and VPC origin, ECS cluster and running tasks, both ALBs, NAT gateway, Elastic IP, VPC, Cognito user pool, DynamoDB conversation table, Redis, deletion status of the two temporary secrets and the model bucket. The pre-existing `CDKToolkit` stack was preserved. AWS may still bill for resources used during the experiment.

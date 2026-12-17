@@ -1,98 +1,98 @@
-# B 长输入隔离与 F 思考预算的本地复测
+# Local retest of long-prompt isolation in B and the thinking budget in F
 
-2026-12-16 · Windows · 共享 `.design` 环境 · 原生 llama-server build 13132 · Qwen3.5-2B-Q4_K_M · Docker Redis 与 DynamoDB Local
+2026-12-16 · Windows · Shared `.design` environment · Native llama-server build 13132 · Qwen3.5-2B-Q4_K_M · Redis and DynamoDB Local in Docker
 
-**建议**　需要同时处理日志和对话时，用 `--split-long` 配置独立且已预热的长请求进程。需要思考时加 `--thinking`。课程原速下，B 的 12 条短请求和 6 条长请求全部成功。F 开启思考的最终实现，在两种发送节奏下共 24 条普通请求和 12 条流式请求均有正文并自然结束。高压下 B 仍存在短请求容量拒绝。
+**Recommendation.** When serving log analysis and chat together, use `--split-long` to start a separate, prewarmed process for long requests. Add `--thinking` when reasoning is needed. At the course arrival rate, B delivered all 12 short and 6 long requests. With thinking enabled in the final implementation of F, all 24 non-streaming and 12 streaming requests across two arrival rates produced visible text and stopped naturally. Under high load in B, the gateway still rejected some short requests for lack of capacity.
 
-## 测量方法
+## Measurement method
 
-- [老师的脚本](../../scripts/break_scenarios.py)与原先本地基线及所有本轮记录的 SHA-256 一致。[本地入口](../../scripts/break_local.py)调用原始 `run_b()`，仅适配本机 URL、JWT 和计时。F 在原脚本中只有配置和实验步骤，按 `enable_thinking=true` 配置，用[本地回放器](../../scripts/break_local_load.py)顺序读取[课程 CSV](../../load-test/prompts.csv)。全程未在 AWS 上执行实验。
-- [低档 YAML](../../load-test/load-test-containment.yml)的实际值为 240 秒内发送 12 条。对照组沿用旧本地实验的加速节奏。所有短请求上限均为 200 tokens。每个用户并发 1，全局最多 4，启用 JWT、Redis、会话存储与双层过滤。
-- 延迟使用最近秩，只统计有正文且未被阻止的响应。SSE 还要求唯一 `done`，首字按客户端首次收到非空正文记录。JSON 的首 token 由网关记录，客户端只有整包完成后才能阅读。每约 0.2 秒采样模型忙槽与排队数，可能漏掉瞬时峰值。所有计数排除预热及单独的边界检查。
-- [实现说明](../../ARCHITECTURE.md#长输入与思考预算的本地实现)与[复测命令](../../RUNBOOK.md#b-与-f-的本地复测)。根目录数据来自中间对照，`final/` 是本机加速复测，`course/` 是按 YAML 原速的最终验收。记录只保留统计、配置、状态和时间。
+- The SHA-256 of the [instructor's script](../../scripts/break_scenarios.py) matched the earlier local baseline and every record in this retest. The [local runner](../../scripts/break_local.py) called the original `run_b()` with adaptations limited to the local URL, JWTs, and timing. The original script defines only settings and steps for F. We used `enable_thinking=true` and the [local replay driver](../../scripts/break_local_load.py) to read the [course CSV](../../load-test/prompts.csv) in order. All experiments ran locally, with no AWS deployment.
+- The [low-load YAML](../../load-test/load-test-containment.yml) specifies 12 requests over 240 seconds. The comparison group used the faster schedule from the earlier local experiment. All short requests in the main trial had a 200-token output limit. We allowed 1 active request per user and at most 4 overall. The gateway used JWTs, Redis, conversation storage, and both input and output filters.
+- We calculated latency percentiles by nearest rank, counting only unblocked responses with visible text. SSE also required exactly one `done` event. The client recorded when it first received nonempty text. For JSON, the gateway measured time to first token (TTFT), while the client could read the answer only after the full response arrived. We sampled busy model slots and queue depth about every 0.2 seconds, so brief peaks may be missing. All counts exclude warm-ups and separate boundary checks.
+- See the [implementation notes](../../ARCHITECTURE.md#local-implementation-for-long-prompts-and-thinking-budgets) and [retest commands](../../RUNBOOK.md#retest-b-and-f-locally). Files in this directory's root document intermediate comparisons. The `final/` directory contains accelerated local retests, and `course/` contains final checks at the original YAML rate. Records contain only statistics, configuration, status, and timings.
 
-## B · 长输入和短请求
+## B · Long prompts and short requests
 
-### 按课程速率测试
+### Course arrival rate
 
-[课程速率逐条数据](course/B-split.json)使用 4 槽、16384 总上下文、每槽 4096 tokens。按 YAML 每 20 秒发一条 200-token 上限的短问题。第 30 秒启动老师的 `run_b()`，独立身份每 10 秒发一条 150 行的日志，使用不同前缀，输出上限 64 tokens。约在第 40、60、80 秒发出的短问题与日志处理重叠。以下按发起时间分组。
+The [per-request data at the course rate](course/B-split.json) came from 4 slots with a total context of 16384 tokens, or 4096 tokens per slot. As specified in the YAML, we sent a short question every 20 seconds with an output cap of 200 tokens. At second 30, the instructor's `run_b()` started sending a 150-line log every 10 seconds under a separate identity. Each log used a different prefix and an output cap of 64 tokens. The short questions sent around seconds 40, 60, and 80 overlapped with log processing. The table groups requests by start time.
 
-| 请求 | 有正文 | 首 token P99 | 完整响应 P95 |
+| Requests | Visible answers | TTFT P99 | Full response P95 |
 |---|---:|---:|---:|
-| 注入前短请求 | 2/2 | 481 ms | 1.99 s |
-| 注入期间短请求 | 3/3 | 440 ms | 2.88 s |
-| 停止注入后的短请求 | 7/7 | 428 ms | 1.94 s |
-| 长请求 | 6/6 | 1036 ms | 2.07 s |
+| Short, before log injection | 2/2 | 481 ms | 1.99 s |
+| Short, during log injection | 3/3 | 440 ms | 2.88 s |
+| Short, after log injection | 7/7 | 428 ms | 1.94 s |
+| Long | 6/6 | 1036 ms | 2.07 s |
 
-18 条主试验请求均成功，未观察到 429、超时或模型排队。三个混合样本的整包响应仍然慢于注入前。小样本 P99 只代表该轮最大观测值。
+All 18 main requests succeeded. We observed no 429 responses, timeouts, or model queue. Full responses for the three short requests during log injection still took longer than before injection. For samples this small, P99 is simply the highest observed value in the group.
 
-### 按之前本机的高压速率对照
+### Comparison at the earlier local high-load rate
 
-沿用[本地旧实验](../local-break/RESULTS.md)，短问题每秒 1 条，先发 30 秒，再连续 60 秒混入老师的日志。下表只比较混合时段的 60 条短请求和 6 条长请求。两种生成服务配置都只使用 4 个总槽，关闭思考。
+Following the [earlier local experiment](../local-break/RESULTS.md), we sent 1 short question per second for 30 seconds, then continued for another 60 seconds while adding logs from the instructor's script. The table compares only the mixed period, with 60 short requests and 6 long requests. Both shared and split configurations used 4 slots in total, with thinking off.
 
-| 方案 | 短请求交付 | 短请求首 token P99 | 短请求整包 P95 | 长请求交付 |
+| Configuration | Short requests delivered | Short TTFT P99 | Short full response P95 | Long requests delivered |
 |---|---:|---:|---:|---:|
-| [改前，首轮](../local-break/B.json) | 40/60 | 19364 ms | 2.96 s | 4/6 |
-| [改前，长输入预热](../local-break/B-warm.json) | 54/60 | 488 ms | 3.68 s | 6/6 |
-| [本次，4 槽共享](B.json) | 55/60 | 388 ms | 3.34 s | 6/6 |
-| [本次，3+1，长池未预热](B-split.json) | 56/60 | 198 ms | 3.28 s | 4/6 |
-| [本次，3+1，长池预热](final/B-split.json) | 54/60 | 175 ms | 3.66 s | 6/6 |
-| [本次，3+1，长池预热，重复日志](final/B-split-cache.json) | 55/60 | 206 ms | 3.25 s | 6/6 |
-| [短请求用显卡、长请求用 CPU](final/B-hybrid.json) | 48/60 | 430 ms | 3.83 s | 3/6 |
-| [显卡与 CPU，重复日志](final/B-hybrid-cache.json) | 54/60 | 251 ms | 3.50 s | 5/6 |
+| [Previous version, first run](../local-break/B.json) | 40/60 | 19364 ms | 2.96 s | 4/6 |
+| [Previous version, long-prompt warm-up](../local-break/B-warm.json) | 54/60 | 488 ms | 3.68 s | 6/6 |
+| [Current version, 4 shared slots](B.json) | 55/60 | 388 ms | 3.34 s | 6/6 |
+| [Current version, 3+1 slots, cold long pool](B-split.json) | 56/60 | 198 ms | 3.28 s | 4/6 |
+| [Current version, 3+1 slots, prewarmed long pool](final/B-split.json) | 54/60 | 175 ms | 3.66 s | 6/6 |
+| [Current version, 3+1 slots, prewarmed long pool, repeated log](final/B-split-cache.json) | 55/60 | 206 ms | 3.25 s | 6/6 |
+| [GPU for short requests, CPU for long requests](final/B-hybrid.json) | 48/60 | 430 ms | 3.83 s | 3/6 |
+| [GPU and CPU, repeated log](final/B-hybrid-cache.json) | 54/60 | 251 ms | 3.50 s | 5/6 |
 
-**怎样理解改动**　旧版首轮的 19 秒尖峰原本就不稳定。与更合适的旧版预热组相比，分池预热后短问题首 token P99 从约 488 ms 降到 175 ms，已交付短请求的整包 P95 基本不变。高压下仍有 6 个 `429 capacity/short`。3+1 的短槽不能借用闲置长槽，两个进程仍可能争用显卡。分池的收益主要体现在首 token 等待和故障范围上。本轮高压共享模式比预热分池多交付 1 条短请求，样本不足以断言任何一种模式的总吞吐一定更高。
+**Interpreting the change.** The 19-second spike in the first run of the previous version was inconsistent. The prewarmed run of that version provides a better comparison. After splitting the pools and prewarming the long pool, short-request TTFT P99 fell from about 488 ms to 175 ms. Full response P95 for delivered short requests barely changed. At high load, 6 short requests still received `429 capacity/short`. In the 3+1 configuration, short requests cannot borrow an idle long slot, and the two processes can still compete for the GPU. Splitting the pools mainly improved first-token wait times and limited the impact of stalls. The shared configuration delivered 1 more short request under high load than the prewarmed split configuration in this run. The sample is too small to establish which has higher overall throughput.
 
-**为何需要预热**　未预热时，长池第一条首 token 等了 28.02 秒，两条后续日志被单用户并发规则挡住。预热后测试中，6 条不同日志的首 token 在 0.93–1.00 秒范围内。启动器先用不同于测试日志的合成输入检查长池，成功后再启动网关。连续实验还可能共享驱动缓存，不能把改善全部归因于预热。
+**Why prewarm the long pool?** With a cold long pool, the first request waited 28.02 seconds for its first token. The per-user concurrency limit blocked the next two logs. After warm-up, TTFT for 6 distinct logs ranged from 0.93 to 1.00 seconds. The launcher tests the long pool with a synthetic input different from the experimental logs. It starts the gateway only after that check succeeds. Consecutive experiments may also share driver caches, which could explain some of the improvement.
 
-**为什么不默认分配 CPU**　本机固定显卡运行短请求、CPU 处理不同日志时，长输入每次约需 16–17 秒，超过相邻日志的 10 秒间隔。CPU 方案仅作为可选硬件对照。预热分池的常规配置允许推理后端自行选择设备。
+**Why keep CPU assignment optional?** On this machine, pinning short requests to the GPU and processing different logs on the CPU took about 16–17 seconds per long input. That exceeded the 10-second gap between logs. The CPU configuration remains available for hardware comparisons. The usual prewarmed split configuration lets the inference backend choose devices.
 
-### 边界验证
+### Boundary checks
 
-- 按实际聊天模板计数。至少 1024 tokens 的输入归为长请求，默认同时最多 1 条。Redis 将类别、每用户、全局槽位和输入配额纳入同一次原子准入。租约丢失触发取消，释放和超时回收均覆盖类别名额。
-- 主试验之后，两个不同用户同时提交长输入，第三位用户发短请求。课程速率组中，第一条长请求与短请求均在约 1.1 秒内交付，另一条长请求约 32 ms 后返回 `429 capacity/long`。拒绝不占用额外 TPM。
-- 超出单槽上下文的 5000 词输入得到 `422 context_limit`，合法输入在累计耗尽额度后得到 `429 quota/input`。
-- 双进程隔离生成和预填充。分词、模板计算仍由主进程承担，独立端口也不等于独立硬件。业务网关在 8000，模型在受密钥保护的 8080、8081，仅绑定回环。
+- The gateway counts tokens using the actual chat template. It classifies inputs of at least 1024 tokens as long and allows at most 1 concurrent long request by default. Redis checks the request class, per-user slots, global slots, and input quota in one atomic admission operation. Losing a lease cancels the request. Both explicit release and expiry reclaim the class-specific slot.
+- After the main trial, two users submitted long inputs concurrently while a third submitted a short request. At the course rate, the first long request and the short request both completed within about 1.1 seconds. The other long request received `429 capacity/long` after about 32 ms. The rejection consumed no additional tokens-per-minute quota.
+- A 5000-word input exceeding the context of a single slot returned `422 context_limit`. A valid input submitted after the cumulative input quota ran out returned `429 quota/input`.
+- Separate processes isolate generation and prompt prefill. The primary process still handles tokenization and template rendering, and the processes may share hardware. The gateway listens on port 8000 and the models use API-key-protected ports 8080 and 8081. All bind only to loopback.
 
-## F · 开启思考后的可见回答
+## F · Visible answers with thinking enabled
 
-### 预算规则
+### Budget rules
 
-`ENABLE_THINKING` 默认关闭。开启后，网关给 llama-server 下发 `reasoning_budget_tokens`。本机对照中传 `reasoning_budget` 未限制隐藏生成，传 `reasoning_budget_tokens=32` 后在同样的 160-token 总上限内出现了正文。
+`ENABLE_THINKING` defaults to off. When enabled, the gateway sends `reasoning_budget_tokens` to llama-server. In a local comparison, `reasoning_budget` failed to limit hidden generation. Setting `reasoning_budget_tokens=32` produced visible text under the same 160-token total cap.
 
-- 上限取 `THINKING_TOKEN_CAP`（默认 64）、请求总上限的三分之一向下取整、总上限减 `MIN_ANSWER_TOKENS`（默认 96）再减 8 个边界标记余量的最小值。小于 16 时关闭本轮思考。200-token 总上限时最多分给思考 64 个，扣除边界余量后计划给正文留 128 个。
-- 预算较短时，附加到系统提示的篇幅建议会引导模型简洁作答。实际请求的 `max_tokens` 和用户原文保持不变。将提示与生成使用同一份模板计入上下文。若附加提示令当前问题放不下，去掉它并关闭该轮思考，重新计数后最多生成一次。
-- 后端未提供精确思考用量时，`thinking_tokens` 保留 `null`。`reasoning_budget_tokens` 表示下发的上限。实际消耗使用后端报告的总生成量，不把隐藏内容重复收费，也不将其存进会话。
-- 有正文但模型返回 `length` 时标记 `truncated=true`。耗尽长度且无正文时 JSON 返回 `422 output_budget_exhausted`，已开流则发送单一 `error`。空回答不提交历史，已经生成的 token 仍结算。其他无正文的上游错误保留原有 502 语义。
+- The reasoning limit is the minimum of `THINKING_TOKEN_CAP` (default 64), one-third of the request's total limit rounded down, and the total limit minus `MIN_ANSWER_TOKENS` (default 96) minus 8 tokens for boundary markers. A limit below 16 disables thinking for that turn. With a 200-token total, reasoning can use up to 64 tokens, leaving a planned 128 tokens for the answer after the marker allowance.
+- For short budgets, a length suggestion in the system prompt encourages a concise answer. The request's `max_tokens` and original user text stay unchanged. The gateway counts context with the same template used for generation. If adding the hint leaves too little room for the current question, the gateway removes the hint, disables thinking for that turn, and recounts before generating at most once.
+- If the backend does not report exact reasoning usage, `thinking_tokens` remains `null`. The `reasoning_budget_tokens` field records the requested cap. Accounting uses the backend's total generated token count, so hidden tokens count once. The gateway excludes hidden reasoning text from the conversation.
+- If the model returns visible text and ends with `length`, the gateway sets `truncated=true`. If the budget runs out with no visible text, JSON returns `422 output_budget_exhausted`. An open stream emits a single `error` event. Empty answers stay out of conversation history, while generated tokens still count against usage. Other upstream failures with no answer retain the existing 502 behavior.
 
-### 本机对照
+### Local comparison
 
-低档仍按本机之前的 0.5 请求/s，使用课程的 12 个普通请求，每条最多 200 tokens。SSE 另用 CSV 前三道题，200 和 512 两个上限各测 3 条。
+The low-load trial used the earlier local rate of 0.5 requests/s for the 12 non-streaming course requests, each capped at 200 tokens. Separate SSE checks used the first three CSV questions, with 3 requests each at the 200-token and 512-token limits.
 
-| 试验 | 普通有正文 | 自然结束 / 截断 | 生成总量 | SSE 有正文且唯一 done |
+| Trial | Visible JSON answers | Natural stops / truncations | Total tokens generated | SSE with visible text and exactly one `done` |
 |---|---:|---:|---:|---:|
-| [旧版本，开启思考](../local-break/F.json) | 2/12 | 未单独记录 | 2400 | 0/6 |
-| [本次，关闭思考](F-off.json) | 12/12 | 3 / 9 | 2317 | 6/6 |
-| [仅限制思考](F.json) | 12/12 | 1 / 11 | 2325 | 6/6 |
-| [限制思考并引导简短回答](final/F.json) | 12/12 | 12 / 0 | 1412 | 6/6 |
+| [Previous version, thinking on](../local-break/F.json) | 2/12 | No separate count | 2400 | 0/6 |
+| [Current version, thinking off](F-off.json) | 12/12 | 3 / 9 | 2317 | 6/6 |
+| [Reasoning cap only](F.json) | 12/12 | 1 / 11 | 2325 | 6/6 |
+| [Reasoning cap and concise answer guidance](final/F.json) | 12/12 | 12 / 0 | 1412 | 6/6 |
 
-**先解决空回复，再核对完整性。** 只限制思考已经能恢复正文，但仍有 11 条碰到上限。加入篇幅目标后，本机高压对照中普通回答全部以 `stop` 结束，整包 P50 为 0.89 秒，P95 为 1.33 秒。6 条 SSE 的首段非空正文在 516 至 559 ms 返回，全部自然结束。对照组关闭思考时，SSE 首字约 53 至 68 ms。思考仍有等待代价。
+**Visible text and completion.** The reasoning cap alone restored visible answers, but 11 still hit the length limit. With the length target added, every non-streaming answer in the faster local comparison ended with `stop`. Full response P50 was 0.89 seconds and P95 was 1.33 seconds. All 6 SSE responses ended naturally, with the first nonempty text arriving in 516 to 559 ms. For comparison, SSE clients waited about 53 to 68 ms with thinking disabled. Thinking still increases the wait for visible text.
 
-篇幅目标会使回答更短。自然结束只说明模型主动停止，不能保证答案正确、完整覆盖用户要求或每次随机采样都相同。
+Length guidance shortens answers. A natural stop means the model chose to finish. It cannot establish correctness, complete coverage of the user's request, or consistent answers across random samples.
 
-### 按课程速率的最终复核
+### Final check at the course rate
 
-| 试验 | 普通有正文 | 普通自然结束 / 截断 | 整包 P50 / P95 | 总生成 tokens | 忙槽时间估算 | SSE 交付 |
+| Trial | Visible JSON answers | JSON natural stops / truncations | Full response P50 / P95 | Total tokens generated | Estimated busy slot time | SSE delivered |
 |---|---:|---:|---:|---:|---:|---:|
-| [关闭思考](course/F-off.json) | 12/12 | 1 / 11 | 1.80 / 2.04 s | 2388 | 19.94 槽秒 | 6/6 |
-| [开启预算与篇幅提示](course/F.json) | 12/12 | 12 / 0 | 1.18 / 1.71 s | 1409 | 13.02 槽秒 | 6/6 |
+| [Thinking off](course/F-off.json) | 12/12 | 1 / 11 | 1.80 / 2.04 s | 2388 | 19.94 slot-seconds | 6/6 |
+| [Reasoning budget and length hint enabled](course/F.json) | 12/12 | 12 / 0 | 1.18 / 1.71 s | 1409 | 13.02 slot-seconds | 6/6 |
 
-低档的 6 条流式对照中，关闭思考时首次非空正文在 59–73 ms 到达，开启思考后在 523–665 ms 到达。开启时 6 条全部自然结束。关闭时 2 条达到长度上限，仍收到正文和唯一 `done`。开启组有额外篇幅提示，输出较短，两组总耗时差异不能直接归因于开关本身。默认不改变普通模式的回答风格。
+In the 6 low-load streaming comparisons, the first nonempty text arrived in 59–73 ms with thinking off and 523–665 ms with thinking on. All 6 streams with thinking enabled ended naturally. With thinking disabled, 2 reached the length limit but still returned visible text and exactly one `done`. The thinking group received an additional length hint and produced shorter answers. This difference prevents attributing the total latency change to the thinking switch alone. The default response style for ordinary chat stays unchanged.
 
-## 回归和边界
+## Regression tests and limits
 
-- `.design` 下 279 项回归测试通过。Starlette 的 TestClient 仍有一条 httpx 弃用提示。
-- 双池与思考开关同时开启后另做双用户联调。普通聊天、各自 SSE 续聊、跨用户不可读写、删除后不可访问均通过。该联调每次只请求 48 tokens，按预算策略直接回答。真正启用思考的测试见上面的 200/512 档。
-- [准入测试](../../tests/test_long_admission.py)、[预算与路由测试](../../tests/test_generation_policy.py)和[双池启动测试](../../tests/test_local_split.py)覆盖分类并发、过期与释放、失败用量扣除、错误终态、预算耗尽、短输出降级和预热失败回收。
-- 这些结果仅适用于本机。历史 AWS 记录是在本次实现前采集的，本轮未在云端重新验证。
+- All 279 regression tests passed in `.design`. Starlette's TestClient still emitted one httpx deprecation warning.
+- A separate two-user integration test enabled both split pools and thinking. It verified ordinary chat, independent SSE follow-ups, rejection of cross-user reads and writes, and loss of access after deletion. Each turn requested only 48 tokens, so the budget policy answered directly. The 200/512-token trials above exercised active reasoning.
+- The [admission tests](../../tests/test_long_admission.py), [budget and routing tests](../../tests/test_generation_policy.py), and [split-pool startup tests](../../tests/test_local_split.py) cover concurrency by request class, lease expiration and release, charging for failed requests, terminal errors, budget exhaustion, fallback for short outputs, and cleanup after warm-up failure.
+- The results apply only to this machine. The historical AWS measurements predate this implementation. We did not retest it in the cloud.
 

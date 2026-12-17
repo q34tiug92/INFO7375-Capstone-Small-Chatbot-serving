@@ -1,43 +1,43 @@
-# AWS 端到端对话验证
+# End-to-end chat verification on AWS
 
-2026-12-16 在 `us-east-1` 使用项目 `.design` 环境运行。通过 CloudFront 默认 HTTPS 地址请求 FastAPI，后端是 ECS Fargate 上的 Qwen3.5-2B Q4_K_M。推理任务使用 4 vCPU、8 GiB 内存、4 个槽位，设置总上下文 8192 token。两次请求依次执行，均使用同一枚 Cognito 机器访问令牌，权限为 `chat/send`。
+On 2026-12-16, a client in the project's `.design` environment called FastAPI through the default CloudFront HTTPS domain in `us-east-1`. A single ECS Fargate task ran Qwen3.5-2B Q4_K_M with 4 vCPUs, 8 GiB of memory and 4 inference slots sharing an 8192-token context. Both chat requests ran in sequence using the same Cognito machine access token with the `chat/send` scope.
 
-## 对话结果
+## Chat results
 
-| 检查项 | 实测 |
+| Check | Observation |
 |---|---|
-| CloudFront 的 `GET /health` | HTTP 200，返回正常状态并包含 CloudFront 请求标识 |
-| 有效请求体、不带令牌的 `POST /v1/chat` | HTTP 401 |
-| 第一轮普通 JSON | HTTP 200，正文非空，未拦截，客户端耗时 0.975 秒 |
-| 第二轮 SSE 续聊 | HTTP 200，`text/event-stream`，首段正文 0.413 秒，最后一段 3.149 秒，完成 3.340 秒 |
-| 流式事件 | 42 个 `delta`，末尾只有一个 `done`，无 `error` |
-| 对话归属 | 两次响应的会话 ID 相同。第二轮没有重发历史，模型答出了首轮提供的名字 |
-| 缓存 | 两次聊天都返回 `Miss from cloudfront` 和 `Cache-Control: private, no-store, no-transform` |
+| `GET /health` through CloudFront | HTTP 200 with a healthy status and a CloudFront request ID |
+| `POST /v1/chat` with a valid body and no token | HTTP 401 |
+| First turn, regular JSON | HTTP 200, nonempty answer, no filter block, 0.975 s elapsed at the client |
+| Second turn, SSE follow-up | HTTP 200, `text/event-stream`, first text at 0.413 s, last text at 3.149 s, completion at 3.340 s |
+| Stream events | 42 `delta` events, exactly one final `done`, no `error` |
+| Conversation ownership | Both responses had the same conversation ID. The client sent no history on the second turn, and the model recalled the name from the first turn. |
+| Caching | Both chat responses returned `Miss from cloudfront` and `Cache-Control: private, no-store, no-transform` |
 
-**第一轮输入**
+**First prompt**
 
 > My cat is named Mango. Say hello to my cat in one short sentence.
 
-**普通回复**
+**JSON answer**
 
 > Hello, Mango! 🐱
 
-**第二轮输入**
+**Follow-up prompt**
 
 > What was my cat called? Use the name in a two-sentence story about the cat.
 
-**拼接后的流式回复**
+**Reassembled stream**
 
 > My cat was named Mango. She is an incredibly lively companion who loves to explore every corner of the house.
 >
 > Evening time brings Mango to the kitchen, where she happily shares her favorite snack with me.
 
-模型记住了名字，实际生成了三句话，超过第二轮要求的两句。网关报告两次输出分别为 8 和 43 个 token，模型首 token 延迟分别为 335.5 和 361.7 毫秒。客户端首段正文耗时从发起请求到读取首个非空增量计算，包含网络和过滤时间。两次样本只能验证功能和此次请求的时间，不能推算吞吐量或延迟分位数。未测试真人网页登录、不同真人账号隔离或并发压力。
+The model remembered the name but wrote three sentences when the prompt asked for two. The gateway reported 8 and 43 output tokens, with model time to first token of 335.5 and 361.7 ms, respectively. The client measured time to first text from the start of the request to the first nonempty delta, including network and filtering time. These two samples verify chat behavior and timing for this exchange only. Estimating throughput or latency percentiles requires more samples. The test did not cover interactive web sign-in, isolation between human accounts or concurrent load.
 
-## 部署与回收
+## Deployment and cleanup
 
-- 临时私有 S3 桶启用全部公开访问阻止。上传模型 1,280,835,840 字节，耗时 254 秒，分段 ETag 和字节数均与本机匹配。推理初始化容器在 AWS 内下载模型耗时 2.3 秒。
-- 首次部署因缺少 Redis 节点数被拒绝，已完成回滚并删除。修复 [Redis 配置](../../cdk/chat_data.py)并增加[模板断言](../../tests/test_cdk.py)后，25 项 CDK 测试通过。第二次部署成功，CDK 报告总用时约 19 分 42 秒。
-- 为本次一次性实验指定 `retain_data=false`。以美东时间计，测试于 13:56:58.985 完成，13:56:59.136 发起销毁，相隔约 0.15 秒。等待 CloudFront 删除期间已将两个 ECS 服务的目标任务数调为 0。
-- 14:12:56 确认测试栈已销毁。AWS 异步回收用时约 15 分 57 秒。14:13:29 复核首次回滚与成功测试的两个栈实例，状态均为 `DELETE_COMPLETE`。
-- 按物理 ID 核对了 CloudFront 分配及 VPC Origin、ECS 集群、ALB、NAT 网关、弹性 IP、VPC、Redis、会话表、用户池、临时密钥以及 S3 模型桶的清理状态。按部署前清单移除了 3 个 ECR 镜像标签、3 个新增的 CDK 引导桶文件和 2 个自动创建的日志组。保留原有 `CDKToolkit` 和本地模型。
+- The temporary private S3 bucket had all Block Public Access settings enabled. Uploading the 1,280,835,840-byte model took 254 seconds. Both the multipart ETag and byte count matched the local file. The inference init container downloaded the model within AWS in 2.3 seconds.
+- The first deployment failed because the Redis node count was missing. The stack rolled back and was deleted. After a fix to the [Redis configuration](../../cdk/chat_data.py) and a new [template assertion](../../tests/test_cdk.py), all 25 CDK tests passed. The second deployment succeeded in about 19 minutes and 42 seconds, according to CDK.
+- The temporary deployment used `retain_data=false`. In US Eastern time, testing ended at 13:56:58.985 and teardown began at 13:56:59.136, about 0.15 seconds later. While CloudFront deletion was pending, the desired task count for both ECS services was set to 0.
+- The test stack was confirmed deleted at 14:12:56. Asynchronous AWS cleanup took about 15 minutes and 57 seconds. A second check at 14:13:29 confirmed that both the rolled-back stack and the successful test stack had reached `DELETE_COMPLETE`.
+- Cleanup checks used physical resource IDs for the CloudFront distribution and VPC origin, ECS cluster, ALBs, NAT gateway, Elastic IP, VPC, Redis, conversation table, user pool, temporary secrets and S3 model bucket. A comparison with the pre-deployment inventory identified 3 ECR image tags, 3 new CDK bootstrap bucket files and 2 automatically created log groups for removal. Cleanup removed these assets and preserved the existing `CDKToolkit` stack and local model.
