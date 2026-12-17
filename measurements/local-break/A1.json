@@ -1,0 +1,3583 @@
+{
+  "trial": "A1",
+  "completed_utc": "2026-12-16T06:31:53.824650+00:00",
+  "course_sha256": "18a5e680956adefd7f51deb818131ce1dd0d904aa84639a922ef4ace3b6e8449",
+  "model": "Qwen3.5-2B-Q4_K_M",
+  "settings": {
+    "INFERENCE_SLOTS": "1",
+    "INFERENCE_CTX": "8192",
+    "GLOBAL_CONCURRENCY": "1",
+    "USER_CONCURRENCY": "1",
+    "USER_RPM": "30",
+    "USER_OUTPUT_TPM": "2000",
+    "USER_INPUT_TPM": "12000",
+    "MAX_OUTPUT_TOKENS": "512",
+    "REDIS_PREFIX": "break-lab",
+    "ENABLE_THINKING": "false",
+    "SAFETY_MODE": "input_output"
+  },
+  "course_phases": {
+    "containment": {
+      "name": "containment",
+      "duration": 240,
+      "arrivalCount": 12
+    },
+    "collapse": {
+      "name": "collapse",
+      "duration": 60,
+      "arrivalCount": 30
+    }
+  },
+  "data": {
+    "low": {
+      "path": "gateway",
+      "rps": 0.5,
+      "size": 200,
+      "summary": {
+        "sent": 12,
+        "delivered": 12,
+        "outcomes": {
+          "ok": 12
+        },
+        "wall_p50_ms": 1492.1,
+        "wall_p95_ms": 1545.9,
+        "ttft_p50_ms": 49.7,
+        "ttft_p99_ms": 67.4,
+        "tps_p50": 138.01,
+        "rejection_p95_ms": null,
+        "output_tokens_delivered": 2326
+      },
+      "model": {
+        "elapsed_s": 23.558,
+        "samples": 112,
+        "busy_max": 1,
+        "queued_max": 0,
+        "queued_samples": 0,
+        "busy_slot_seconds": 16.88,
+        "cpu_seconds": 11.438,
+        "samples_s_busy_queued": [
+          [
+            0.005,
+            0,
+            0
+          ],
+          [
+            0.212,
+            1,
+            0
+          ],
+          [
+            0.417,
+            1,
+            0
+          ],
+          [
+            0.633,
+            1,
+            0
+          ],
+          [
+            0.851,
+            1,
+            0
+          ],
+          [
+            1.053,
+            1,
+            0
+          ],
+          [
+            1.256,
+            1,
+            0
+          ],
+          [
+            1.461,
+            1,
+            0
+          ],
+          [
+            1.664,
+            0,
+            0
+          ],
+          [
+            1.866,
+            0,
+            0
+          ],
+          [
+            2.082,
+            1,
+            0
+          ],
+          [
+            2.285,
+            1,
+            0
+          ],
+          [
+            2.503,
+            1,
+            0
+          ],
+          [
+            2.719,
+            1,
+            0
+          ],
+          [
+            2.937,
+            1,
+            0
+          ],
+          [
+            3.151,
+            1,
+            0
+          ],
+          [
+            3.368,
+            1,
+            0
+          ],
+          [
+            3.585,
+            0,
+            0
+          ],
+          [
+            3.787,
+            0,
+            0
+          ],
+          [
+            4.003,
+            0,
+            0
+          ],
+          [
+            4.205,
+            1,
+            0
+          ],
+          [
+            4.41,
+            1,
+            0
+          ],
+          [
+            4.612,
+            1,
+            0
+          ],
+          [
+            4.828,
+            1,
+            0
+          ],
+          [
+            5.03,
+            1,
+            0
+          ],
+          [
+            5.246,
+            1,
+            0
+          ],
+          [
+            5.463,
+            0,
+            0
+          ],
+          [
+            5.666,
+            0,
+            0
+          ],
+          [
+            5.882,
+            0,
+            0
+          ],
+          [
+            6.086,
+            1,
+            0
+          ],
+          [
+            6.289,
+            1,
+            0
+          ],
+          [
+            6.493,
+            1,
+            0
+          ],
+          [
+            6.71,
+            1,
+            0
+          ],
+          [
+            6.926,
+            1,
+            0
+          ],
+          [
+            7.142,
+            1,
+            0
+          ],
+          [
+            7.348,
+            1,
+            0
+          ],
+          [
+            7.565,
+            0,
+            0
+          ],
+          [
+            7.766,
+            0,
+            0
+          ],
+          [
+            7.983,
+            0,
+            0
+          ],
+          [
+            8.187,
+            1,
+            0
+          ],
+          [
+            8.401,
+            1,
+            0
+          ],
+          [
+            8.604,
+            1,
+            0
+          ],
+          [
+            8.819,
+            1,
+            0
+          ],
+          [
+            9.022,
+            1,
+            0
+          ],
+          [
+            9.238,
+            1,
+            0
+          ],
+          [
+            9.454,
+            1,
+            0
+          ],
+          [
+            9.673,
+            0,
+            0
+          ],
+          [
+            9.89,
+            0,
+            0
+          ],
+          [
+            10.107,
+            1,
+            0
+          ],
+          [
+            10.311,
+            1,
+            0
+          ],
+          [
+            10.513,
+            1,
+            0
+          ],
+          [
+            10.719,
+            1,
+            0
+          ],
+          [
+            10.921,
+            1,
+            0
+          ],
+          [
+            11.139,
+            1,
+            0
+          ],
+          [
+            11.342,
+            1,
+            0
+          ],
+          [
+            11.558,
+            0,
+            0
+          ],
+          [
+            11.762,
+            0,
+            0
+          ],
+          [
+            11.978,
+            0,
+            0
+          ],
+          [
+            12.196,
+            1,
+            0
+          ],
+          [
+            12.413,
+            1,
+            0
+          ],
+          [
+            12.617,
+            1,
+            0
+          ],
+          [
+            12.834,
+            1,
+            0
+          ],
+          [
+            13.037,
+            1,
+            0
+          ],
+          [
+            13.254,
+            1,
+            0
+          ],
+          [
+            13.471,
+            1,
+            0
+          ],
+          [
+            13.673,
+            0,
+            0
+          ],
+          [
+            13.878,
+            0,
+            0
+          ],
+          [
+            14.08,
+            1,
+            0
+          ],
+          [
+            14.296,
+            1,
+            0
+          ],
+          [
+            14.499,
+            1,
+            0
+          ],
+          [
+            14.702,
+            1,
+            0
+          ],
+          [
+            14.904,
+            1,
+            0
+          ],
+          [
+            15.121,
+            1,
+            0
+          ],
+          [
+            15.337,
+            1,
+            0
+          ],
+          [
+            15.555,
+            0,
+            0
+          ],
+          [
+            15.758,
+            0,
+            0
+          ],
+          [
+            15.975,
+            0,
+            0
+          ],
+          [
+            16.192,
+            1,
+            0
+          ],
+          [
+            16.408,
+            1,
+            0
+          ],
+          [
+            16.612,
+            1,
+            0
+          ],
+          [
+            16.828,
+            1,
+            0
+          ],
+          [
+            17.045,
+            1,
+            0
+          ],
+          [
+            17.248,
+            1,
+            0
+          ],
+          [
+            17.451,
+            1,
+            0
+          ],
+          [
+            17.668,
+            0,
+            0
+          ],
+          [
+            17.871,
+            0,
+            0
+          ],
+          [
+            18.089,
+            1,
+            0
+          ],
+          [
+            18.305,
+            1,
+            0
+          ],
+          [
+            18.521,
+            1,
+            0
+          ],
+          [
+            18.737,
+            1,
+            0
+          ],
+          [
+            18.953,
+            1,
+            0
+          ],
+          [
+            19.169,
+            1,
+            0
+          ],
+          [
+            19.371,
+            1,
+            0
+          ],
+          [
+            19.588,
+            0,
+            0
+          ],
+          [
+            19.803,
+            0,
+            0
+          ],
+          [
+            20.006,
+            0,
+            0
+          ],
+          [
+            20.223,
+            1,
+            0
+          ],
+          [
+            20.427,
+            1,
+            0
+          ],
+          [
+            20.644,
+            1,
+            0
+          ],
+          [
+            20.847,
+            1,
+            0
+          ],
+          [
+            21.066,
+            1,
+            0
+          ],
+          [
+            21.283,
+            0,
+            0
+          ],
+          [
+            21.499,
+            0,
+            0
+          ],
+          [
+            21.716,
+            0,
+            0
+          ],
+          [
+            21.921,
+            0,
+            0
+          ],
+          [
+            22.124,
+            1,
+            0
+          ],
+          [
+            22.329,
+            1,
+            0
+          ],
+          [
+            22.532,
+            1,
+            0
+          ],
+          [
+            22.748,
+            1,
+            0
+          ],
+          [
+            22.952,
+            1,
+            0
+          ],
+          [
+            23.17,
+            1,
+            0
+          ],
+          [
+            23.385,
+            1,
+            0
+          ]
+        ]
+      },
+      "records": [
+        {
+          "start_s": 0.001,
+          "wall_ms": 1493.1,
+          "status": 200,
+          "result": "ok",
+          "retry_after": null,
+          "input_tokens": 41,
+          "output_tokens": 193,
+          "thinking_tokens": 0,
+          "tokens_per_second": 135.7,
+          "ttft_ms": 67.4,
+          "usage_source": "usage"
+        },
+        {
+          "start_s": 2.002,
+          "wall_ms": 1503.2,
+          "status": 200,
+          "result": "ok",
+          "retry_after": null,
+          "input_tokens": 39,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "tokens_per_second": 138.01,
+          "ttft_ms": 51.5,
+          "usage_source": "usage"
+        },
+        {
+          "start_s": 4.001,
+          "wall_ms": 1273.9,
+          "status": 200,
+          "result": "ok",
+          "retry_after": null,
+          "input_tokens": 38,
+          "output_tokens": 171,
+          "thinking_tokens": 0,
+          "tokens_per_second": 140.24,
+          "ttft_ms": 51.7,
+          "usage_source": "usage"
+        },
+        {
+          "start_s": 6.007,
+          "wall_ms": 1492.1,
+          "status": 200,
+          "result": "ok",
+          "retry_after": null,
+          "input_tokens": 38,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "tokens_per_second": 138.84,
+          "ttft_ms": 48.6,
+          "usage_source": "usage"
+        },
+        {
+          "start_s": 8.012,
+          "wall_ms": 1479.4,
+          "status": 200,
+          "result": "ok",
+          "retry_after": null,
+          "input_tokens": 38,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "tokens_per_second": 140.16,
+          "ttft_ms": 49.7,
+          "usage_source": "usage"
+        },
+        {
+          "start_s": 10.012,
+          "wall_ms": 1503.2,
+          "status": 200,
+          "result": "ok",
+          "retry_after": null,
+          "input_tokens": 38,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "tokens_per_second": 137.85,
+          "ttft_ms": 49.6,
+          "usage_source": "usage"
+        },
+        {
+          "start_s": 12.007,
+          "wall_ms": 1488.9,
+          "status": 200,
+          "result": "ok",
+          "retry_after": null,
+          "input_tokens": 37,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "tokens_per_second": 139.55,
+          "ttft_ms": 52.8,
+          "usage_source": "usage"
+        },
+        {
+          "start_s": 14.001,
+          "wall_ms": 1518.3,
+          "status": 200,
+          "result": "ok",
+          "retry_after": null,
+          "input_tokens": 37,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "tokens_per_second": 136.39,
+          "ttft_ms": 49.2,
+          "usage_source": "usage"
+        },
+        {
+          "start_s": 16.004,
+          "wall_ms": 1479.6,
+          "status": 200,
+          "result": "ok",
+          "retry_after": null,
+          "input_tokens": 37,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "tokens_per_second": 140.03,
+          "ttft_ms": 48.8,
+          "usage_source": "usage"
+        },
+        {
+          "start_s": 18.009,
+          "wall_ms": 1512.3,
+          "status": 200,
+          "result": "ok",
+          "retry_after": null,
+          "input_tokens": 40,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "tokens_per_second": 136.96,
+          "ttft_ms": 48.8,
+          "usage_source": "usage"
+        },
+        {
+          "start_s": 20.003,
+          "wall_ms": 1249.5,
+          "status": 200,
+          "result": "ok",
+          "retry_after": null,
+          "input_tokens": 41,
+          "output_tokens": 165,
+          "thinking_tokens": 0,
+          "tokens_per_second": 138.19,
+          "ttft_ms": 52.2,
+          "usage_source": "usage"
+        },
+        {
+          "start_s": 22.012,
+          "wall_ms": 1545.9,
+          "status": 200,
+          "result": "ok",
+          "retry_after": null,
+          "input_tokens": 39,
+          "output_tokens": 197,
+          "thinking_tokens": 0,
+          "tokens_per_second": 132.48,
+          "ttft_ms": 55.5,
+          "usage_source": "usage"
+        }
+      ],
+      "gateway_completions": [
+        {
+          "status": 200,
+          "input_tokens": 41,
+          "output_tokens": 193,
+          "thinking_tokens": 0,
+          "ttft_ms": 67.4,
+          "total_ms": 1489.7,
+          "first_safe_delta_ms": null,
+          "stream": false,
+          "usage_source": "usage"
+        },
+        {
+          "status": 200,
+          "input_tokens": 39,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "ttft_ms": 51.5,
+          "total_ms": 1500.7,
+          "first_safe_delta_ms": null,
+          "stream": false,
+          "usage_source": "usage"
+        },
+        {
+          "status": 200,
+          "input_tokens": 38,
+          "output_tokens": 171,
+          "thinking_tokens": 0,
+          "ttft_ms": 51.7,
+          "total_ms": 1271.1,
+          "first_safe_delta_ms": null,
+          "stream": false,
+          "usage_source": "usage"
+        },
+        {
+          "status": 200,
+          "input_tokens": 38,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "ttft_ms": 48.6,
+          "total_ms": 1489.1,
+          "first_safe_delta_ms": null,
+          "stream": false,
+          "usage_source": "usage"
+        },
+        {
+          "status": 200,
+          "input_tokens": 38,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "ttft_ms": 49.7,
+          "total_ms": 1476.7,
+          "first_safe_delta_ms": null,
+          "stream": false,
+          "usage_source": "usage"
+        },
+        {
+          "status": 200,
+          "input_tokens": 38,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "ttft_ms": 49.6,
+          "total_ms": 1500.4,
+          "first_safe_delta_ms": null,
+          "stream": false,
+          "usage_source": "usage"
+        },
+        {
+          "status": 200,
+          "input_tokens": 37,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "ttft_ms": 52.8,
+          "total_ms": 1486.1,
+          "first_safe_delta_ms": null,
+          "stream": false,
+          "usage_source": "usage"
+        },
+        {
+          "status": 200,
+          "input_tokens": 37,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "ttft_ms": 49.2,
+          "total_ms": 1515.6,
+          "first_safe_delta_ms": null,
+          "stream": false,
+          "usage_source": "usage"
+        },
+        {
+          "status": 200,
+          "input_tokens": 37,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "ttft_ms": 48.8,
+          "total_ms": 1477.1,
+          "first_safe_delta_ms": null,
+          "stream": false,
+          "usage_source": "usage"
+        },
+        {
+          "status": 200,
+          "input_tokens": 40,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "ttft_ms": 48.8,
+          "total_ms": 1509.0,
+          "first_safe_delta_ms": null,
+          "stream": false,
+          "usage_source": "usage"
+        },
+        {
+          "status": 200,
+          "input_tokens": 41,
+          "output_tokens": 165,
+          "thinking_tokens": 0,
+          "ttft_ms": 52.2,
+          "total_ms": 1246.2,
+          "first_safe_delta_ms": null,
+          "stream": false,
+          "usage_source": "usage"
+        },
+        {
+          "status": 200,
+          "input_tokens": 39,
+          "output_tokens": 197,
+          "thinking_tokens": 0,
+          "ttft_ms": 55.5,
+          "total_ms": 1542.5,
+          "first_safe_delta_ms": null,
+          "stream": false,
+          "usage_source": "usage"
+        }
+      ]
+    },
+    "raw_high": {
+      "path": "model",
+      "rps": 1.5,
+      "size": 200,
+      "summary": {
+        "sent": 30,
+        "delivered": 30,
+        "outcomes": {
+          "ok": 30
+        },
+        "wall_p50_ms": 12706.8,
+        "wall_p95_ms": 24127.1,
+        "ttft_p50_ms": 11243.7,
+        "ttft_p99_ms": 23505.3,
+        "tps_p50": 135.75,
+        "rejection_p95_ms": null,
+        "output_tokens_delivered": 5804
+      },
+      "model": {
+        "elapsed_s": 44.34,
+        "samples": 216,
+        "busy_max": 1,
+        "queued_max": 16,
+        "queued_samples": 205,
+        "busy_slot_seconds": 44.02,
+        "cpu_seconds": 30.672,
+        "samples_s_busy_queued": [
+          [
+            0.005,
+            0,
+            0
+          ],
+          [
+            0.211,
+            1,
+            0
+          ],
+          [
+            0.415,
+            1,
+            0
+          ],
+          [
+            0.622,
+            1,
+            0
+          ],
+          [
+            0.826,
+            1,
+            1
+          ],
+          [
+            1.03,
+            1,
+            1
+          ],
+          [
+            1.234,
+            1,
+            1
+          ],
+          [
+            1.44,
+            1,
+            1
+          ],
+          [
+            1.644,
+            1,
+            1
+          ],
+          [
+            1.847,
+            1,
+            1
+          ],
+          [
+            2.051,
+            1,
+            2
+          ],
+          [
+            2.258,
+            1,
+            2
+          ],
+          [
+            2.465,
+            1,
+            2
+          ],
+          [
+            2.667,
+            1,
+            2
+          ],
+          [
+            2.877,
+            1,
+            2
+          ],
+          [
+            3.084,
+            1,
+            2
+          ],
+          [
+            3.289,
+            1,
+            2
+          ],
+          [
+            3.498,
+            1,
+            3
+          ],
+          [
+            3.7,
+            1,
+            3
+          ],
+          [
+            3.906,
+            1,
+            3
+          ],
+          [
+            4.116,
+            1,
+            3
+          ],
+          [
+            4.323,
+            1,
+            3
+          ],
+          [
+            4.531,
+            1,
+            3
+          ],
+          [
+            4.736,
+            1,
+            4
+          ],
+          [
+            4.941,
+            1,
+            4
+          ],
+          [
+            5.149,
+            1,
+            4
+          ],
+          [
+            5.36,
+            1,
+            5
+          ],
+          [
+            5.565,
+            1,
+            4
+          ],
+          [
+            5.768,
+            1,
+            4
+          ],
+          [
+            5.971,
+            1,
+            4
+          ],
+          [
+            6.176,
+            1,
+            5
+          ],
+          [
+            6.379,
+            1,
+            5
+          ],
+          [
+            6.586,
+            1,
+            5
+          ],
+          [
+            6.795,
+            1,
+            6
+          ],
+          [
+            7.005,
+            1,
+            6
+          ],
+          [
+            7.211,
+            1,
+            5
+          ],
+          [
+            7.418,
+            1,
+            6
+          ],
+          [
+            7.621,
+            1,
+            6
+          ],
+          [
+            7.83,
+            1,
+            6
+          ],
+          [
+            8.038,
+            1,
+            7
+          ],
+          [
+            8.247,
+            1,
+            7
+          ],
+          [
+            8.45,
+            1,
+            7
+          ],
+          [
+            8.654,
+            1,
+            6
+          ],
+          [
+            8.859,
+            1,
+            7
+          ],
+          [
+            9.063,
+            1,
+            7
+          ],
+          [
+            9.267,
+            1,
+            7
+          ],
+          [
+            9.471,
+            1,
+            8
+          ],
+          [
+            9.676,
+            1,
+            8
+          ],
+          [
+            9.879,
+            1,
+            8
+          ],
+          [
+            10.089,
+            1,
+            8
+          ],
+          [
+            10.291,
+            1,
+            8
+          ],
+          [
+            10.494,
+            1,
+            8
+          ],
+          [
+            10.7,
+            1,
+            9
+          ],
+          [
+            10.909,
+            1,
+            9
+          ],
+          [
+            11.115,
+            1,
+            9
+          ],
+          [
+            11.32,
+            1,
+            9
+          ],
+          [
+            11.526,
+            1,
+            10
+          ],
+          [
+            11.731,
+            1,
+            9
+          ],
+          [
+            11.934,
+            1,
+            9
+          ],
+          [
+            12.141,
+            1,
+            10
+          ],
+          [
+            12.346,
+            1,
+            10
+          ],
+          [
+            12.549,
+            1,
+            10
+          ],
+          [
+            12.755,
+            1,
+            11
+          ],
+          [
+            12.963,
+            1,
+            11
+          ],
+          [
+            13.171,
+            1,
+            10
+          ],
+          [
+            13.378,
+            1,
+            11
+          ],
+          [
+            13.585,
+            1,
+            11
+          ],
+          [
+            13.788,
+            1,
+            11
+          ],
+          [
+            13.992,
+            1,
+            11
+          ],
+          [
+            14.202,
+            1,
+            12
+          ],
+          [
+            14.405,
+            1,
+            12
+          ],
+          [
+            14.622,
+            1,
+            11
+          ],
+          [
+            14.826,
+            1,
+            12
+          ],
+          [
+            15.032,
+            1,
+            12
+          ],
+          [
+            15.235,
+            1,
+            12
+          ],
+          [
+            15.441,
+            1,
+            13
+          ],
+          [
+            15.644,
+            1,
+            13
+          ],
+          [
+            15.85,
+            1,
+            13
+          ],
+          [
+            16.055,
+            1,
+            13
+          ],
+          [
+            16.258,
+            1,
+            13
+          ],
+          [
+            16.461,
+            1,
+            13
+          ],
+          [
+            16.67,
+            1,
+            13
+          ],
+          [
+            16.873,
+            1,
+            14
+          ],
+          [
+            17.077,
+            1,
+            14
+          ],
+          [
+            17.284,
+            1,
+            14
+          ],
+          [
+            17.488,
+            1,
+            14
+          ],
+          [
+            17.694,
+            1,
+            14
+          ],
+          [
+            17.902,
+            1,
+            14
+          ],
+          [
+            18.108,
+            1,
+            15
+          ],
+          [
+            18.311,
+            1,
+            15
+          ],
+          [
+            18.521,
+            1,
+            15
+          ],
+          [
+            18.728,
+            1,
+            16
+          ],
+          [
+            18.937,
+            1,
+            16
+          ],
+          [
+            19.14,
+            1,
+            15
+          ],
+          [
+            19.344,
+            1,
+            15
+          ],
+          [
+            19.553,
+            1,
+            16
+          ],
+          [
+            19.756,
+            1,
+            16
+          ],
+          [
+            19.961,
+            1,
+            16
+          ],
+          [
+            20.166,
+            1,
+            16
+          ],
+          [
+            20.374,
+            1,
+            16
+          ],
+          [
+            20.581,
+            1,
+            15
+          ],
+          [
+            20.784,
+            1,
+            15
+          ],
+          [
+            20.989,
+            1,
+            15
+          ],
+          [
+            21.194,
+            1,
+            15
+          ],
+          [
+            21.399,
+            1,
+            15
+          ],
+          [
+            21.608,
+            1,
+            15
+          ],
+          [
+            21.815,
+            1,
+            15
+          ],
+          [
+            22.02,
+            1,
+            15
+          ],
+          [
+            22.227,
+            1,
+            14
+          ],
+          [
+            22.432,
+            1,
+            14
+          ],
+          [
+            22.637,
+            1,
+            14
+          ],
+          [
+            22.842,
+            1,
+            14
+          ],
+          [
+            23.047,
+            1,
+            14
+          ],
+          [
+            23.25,
+            1,
+            13
+          ],
+          [
+            23.456,
+            1,
+            13
+          ],
+          [
+            23.665,
+            1,
+            13
+          ],
+          [
+            23.871,
+            1,
+            13
+          ],
+          [
+            24.077,
+            1,
+            13
+          ],
+          [
+            24.286,
+            1,
+            13
+          ],
+          [
+            24.492,
+            1,
+            13
+          ],
+          [
+            24.701,
+            1,
+            13
+          ],
+          [
+            24.903,
+            1,
+            12
+          ],
+          [
+            25.105,
+            1,
+            12
+          ],
+          [
+            25.308,
+            1,
+            12
+          ],
+          [
+            25.513,
+            1,
+            12
+          ],
+          [
+            25.716,
+            1,
+            12
+          ],
+          [
+            25.924,
+            1,
+            12
+          ],
+          [
+            26.128,
+            1,
+            12
+          ],
+          [
+            26.336,
+            1,
+            11
+          ],
+          [
+            26.543,
+            1,
+            11
+          ],
+          [
+            26.746,
+            1,
+            11
+          ],
+          [
+            26.956,
+            1,
+            11
+          ],
+          [
+            27.161,
+            1,
+            11
+          ],
+          [
+            27.366,
+            1,
+            11
+          ],
+          [
+            27.569,
+            1,
+            11
+          ],
+          [
+            27.79,
+            1,
+            10
+          ],
+          [
+            27.994,
+            1,
+            10
+          ],
+          [
+            28.203,
+            1,
+            10
+          ],
+          [
+            28.406,
+            1,
+            10
+          ],
+          [
+            28.612,
+            1,
+            10
+          ],
+          [
+            28.817,
+            1,
+            10
+          ],
+          [
+            29.02,
+            1,
+            10
+          ],
+          [
+            29.227,
+            1,
+            10
+          ],
+          [
+            29.43,
+            1,
+            9
+          ],
+          [
+            29.634,
+            1,
+            9
+          ],
+          [
+            29.839,
+            1,
+            9
+          ],
+          [
+            30.044,
+            1,
+            9
+          ],
+          [
+            30.253,
+            1,
+            9
+          ],
+          [
+            30.463,
+            1,
+            9
+          ],
+          [
+            30.667,
+            1,
+            9
+          ],
+          [
+            30.873,
+            1,
+            8
+          ],
+          [
+            31.079,
+            1,
+            8
+          ],
+          [
+            31.286,
+            1,
+            8
+          ],
+          [
+            31.491,
+            1,
+            8
+          ],
+          [
+            31.7,
+            1,
+            8
+          ],
+          [
+            31.906,
+            1,
+            8
+          ],
+          [
+            32.111,
+            1,
+            8
+          ],
+          [
+            32.313,
+            1,
+            7
+          ],
+          [
+            32.518,
+            1,
+            7
+          ],
+          [
+            32.722,
+            1,
+            7
+          ],
+          [
+            32.928,
+            1,
+            7
+          ],
+          [
+            33.135,
+            1,
+            7
+          ],
+          [
+            33.338,
+            1,
+            7
+          ],
+          [
+            33.54,
+            1,
+            7
+          ],
+          [
+            33.745,
+            1,
+            6
+          ],
+          [
+            33.952,
+            1,
+            6
+          ],
+          [
+            34.16,
+            1,
+            6
+          ],
+          [
+            34.368,
+            1,
+            6
+          ],
+          [
+            34.572,
+            1,
+            6
+          ],
+          [
+            34.78,
+            1,
+            6
+          ],
+          [
+            34.982,
+            1,
+            6
+          ],
+          [
+            35.185,
+            1,
+            5
+          ],
+          [
+            35.387,
+            1,
+            5
+          ],
+          [
+            35.595,
+            1,
+            5
+          ],
+          [
+            35.801,
+            1,
+            5
+          ],
+          [
+            36.009,
+            1,
+            5
+          ],
+          [
+            36.212,
+            1,
+            5
+          ],
+          [
+            36.42,
+            1,
+            5
+          ],
+          [
+            36.624,
+            1,
+            5
+          ],
+          [
+            36.831,
+            1,
+            4
+          ],
+          [
+            37.034,
+            1,
+            4
+          ],
+          [
+            37.242,
+            1,
+            4
+          ],
+          [
+            37.447,
+            1,
+            4
+          ],
+          [
+            37.653,
+            1,
+            4
+          ],
+          [
+            37.859,
+            1,
+            4
+          ],
+          [
+            38.066,
+            1,
+            4
+          ],
+          [
+            38.281,
+            1,
+            3
+          ],
+          [
+            38.49,
+            1,
+            3
+          ],
+          [
+            38.694,
+            1,
+            3
+          ],
+          [
+            38.9,
+            1,
+            3
+          ],
+          [
+            39.104,
+            1,
+            3
+          ],
+          [
+            39.309,
+            1,
+            3
+          ],
+          [
+            39.516,
+            1,
+            3
+          ],
+          [
+            39.72,
+            1,
+            3
+          ],
+          [
+            39.924,
+            1,
+            2
+          ],
+          [
+            40.127,
+            1,
+            2
+          ],
+          [
+            40.332,
+            1,
+            2
+          ],
+          [
+            40.535,
+            1,
+            2
+          ],
+          [
+            40.739,
+            1,
+            2
+          ],
+          [
+            40.943,
+            1,
+            2
+          ],
+          [
+            41.15,
+            1,
+            2
+          ],
+          [
+            41.352,
+            1,
+            1
+          ],
+          [
+            41.558,
+            1,
+            1
+          ],
+          [
+            41.765,
+            1,
+            1
+          ],
+          [
+            41.969,
+            1,
+            1
+          ],
+          [
+            42.171,
+            1,
+            1
+          ],
+          [
+            42.379,
+            1,
+            1
+          ],
+          [
+            42.584,
+            1,
+            1
+          ],
+          [
+            42.79,
+            1,
+            1
+          ],
+          [
+            42.993,
+            1,
+            0
+          ],
+          [
+            43.195,
+            1,
+            0
+          ],
+          [
+            43.403,
+            1,
+            0
+          ],
+          [
+            43.612,
+            1,
+            0
+          ],
+          [
+            43.814,
+            1,
+            0
+          ],
+          [
+            44.02,
+            1,
+            0
+          ],
+          [
+            44.228,
+            1,
+            0
+          ]
+        ]
+      },
+      "records": [
+        {
+          "start_s": 0.001,
+          "wall_ms": 1335.1,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 54.6,
+          "tokens_per_second": 131.97,
+          "input_tokens": 41,
+          "output_tokens": 169
+        },
+        {
+          "start_s": 0.671,
+          "wall_ms": 2160.1,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 710.9,
+          "tokens_per_second": 138.0,
+          "input_tokens": 39,
+          "output_tokens": 200
+        },
+        {
+          "start_s": 1.335,
+          "wall_ms": 2690.2,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 1539.6,
+          "tokens_per_second": 137.32,
+          "input_tokens": 38,
+          "output_tokens": 158
+        },
+        {
+          "start_s": 2.006,
+          "wall_ms": 3518.7,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 2062.7,
+          "tokens_per_second": 137.36,
+          "input_tokens": 38,
+          "output_tokens": 200
+        },
+        {
+          "start_s": 2.667,
+          "wall_ms": 4389.0,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 2899.0,
+          "tokens_per_second": 134.23,
+          "input_tokens": 38,
+          "output_tokens": 200
+        },
+        {
+          "start_s": 3.334,
+          "wall_ms": 5239.8,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 3766.8,
+          "tokens_per_second": 135.77,
+          "input_tokens": 38,
+          "output_tokens": 200
+        },
+        {
+          "start_s": 4.001,
+          "wall_ms": 6074.0,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 4614.3,
+          "tokens_per_second": 137.01,
+          "input_tokens": 37,
+          "output_tokens": 200
+        },
+        {
+          "start_s": 4.668,
+          "wall_ms": 6894.1,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 5451.8,
+          "tokens_per_second": 138.66,
+          "input_tokens": 37,
+          "output_tokens": 200
+        },
+        {
+          "start_s": 5.334,
+          "wall_ms": 7738.4,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 6270.9,
+          "tokens_per_second": 136.29,
+          "input_tokens": 37,
+          "output_tokens": 200
+        },
+        {
+          "start_s": 6.001,
+          "wall_ms": 8576.8,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 7115.5,
+          "tokens_per_second": 136.87,
+          "input_tokens": 40,
+          "output_tokens": 200
+        },
+        {
+          "start_s": 6.667,
+          "wall_ms": 9254.1,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 7954.0,
+          "tokens_per_second": 136.14,
+          "input_tokens": 41,
+          "output_tokens": 177
+        },
+        {
+          "start_s": 7.335,
+          "wall_ms": 10096.9,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 8629.1,
+          "tokens_per_second": 136.26,
+          "input_tokens": 39,
+          "output_tokens": 200
+        },
+        {
+          "start_s": 8.002,
+          "wall_ms": 11014.9,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 9477.7,
+          "tokens_per_second": 130.11,
+          "input_tokens": 38,
+          "output_tokens": 200
+        },
+        {
+          "start_s": 8.674,
+          "wall_ms": 11860.6,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 10387.3,
+          "tokens_per_second": 135.75,
+          "input_tokens": 38,
+          "output_tokens": 200
+        },
+        {
+          "start_s": 9.334,
+          "wall_ms": 12706.8,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 11243.7,
+          "tokens_per_second": 136.69,
+          "input_tokens": 38,
+          "output_tokens": 200
+        },
+        {
+          "start_s": 10.001,
+          "wall_ms": 13206.5,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 12084.4,
+          "tokens_per_second": 137.24,
+          "input_tokens": 38,
+          "output_tokens": 154
+        },
+        {
+          "start_s": 10.669,
+          "wall_ms": 14060.3,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 12582.8,
+          "tokens_per_second": 135.37,
+          "input_tokens": 37,
+          "output_tokens": 200
+        },
+        {
+          "start_s": 11.334,
+          "wall_ms": 14915.5,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 13439.9,
+          "tokens_per_second": 135.54,
+          "input_tokens": 37,
+          "output_tokens": 200
+        },
+        {
+          "start_s": 12.004,
+          "wall_ms": 15749.9,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 14292.7,
+          "tokens_per_second": 137.25,
+          "input_tokens": 37,
+          "output_tokens": 200
+        },
+        {
+          "start_s": 12.672,
+          "wall_ms": 16662.3,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 15130.6,
+          "tokens_per_second": 130.57,
+          "input_tokens": 40,
+          "output_tokens": 200
+        },
+        {
+          "start_s": 13.339,
+          "wall_ms": 17362.1,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 16047.0,
+          "tokens_per_second": 129.26,
+          "input_tokens": 41,
+          "output_tokens": 170
+        },
+        {
+          "start_s": 14.006,
+          "wall_ms": 18258.3,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 16748.4,
+          "tokens_per_second": 132.46,
+          "input_tokens": 39,
+          "output_tokens": 200
+        },
+        {
+          "start_s": 14.673,
+          "wall_ms": 18940.8,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 17637.9,
+          "tokens_per_second": 135.08,
+          "input_tokens": 38,
+          "output_tokens": 176
+        },
+        {
+          "start_s": 15.336,
+          "wall_ms": 19811.7,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 18331.2,
+          "tokens_per_second": 135.09,
+          "input_tokens": 38,
+          "output_tokens": 200
+        },
+        {
+          "start_s": 16.001,
+          "wall_ms": 20691.8,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 19193.3,
+          "tokens_per_second": 133.47,
+          "input_tokens": 38,
+          "output_tokens": 200
+        },
+        {
+          "start_s": 16.668,
+          "wall_ms": 21575.3,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 20081.4,
+          "tokens_per_second": 133.87,
+          "input_tokens": 38,
+          "output_tokens": 200
+        },
+        {
+          "start_s": 17.334,
+          "wall_ms": 22436.0,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 20955.9,
+          "tokens_per_second": 135.13,
+          "input_tokens": 37,
+          "output_tokens": 200
+        },
+        {
+          "start_s": 18.006,
+          "wall_ms": 23274.4,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 21811.3,
+          "tokens_per_second": 136.7,
+          "input_tokens": 37,
+          "output_tokens": 200
+        },
+        {
+          "start_s": 18.669,
+          "wall_ms": 24127.1,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 22657.3,
+          "tokens_per_second": 136.08,
+          "input_tokens": 37,
+          "output_tokens": 200
+        },
+        {
+          "start_s": 19.339,
+          "wall_ms": 25001.2,
+          "status": 200,
+          "result": "ok",
+          "ttft_ms": 23505.3,
+          "tokens_per_second": 133.7,
+          "input_tokens": 40,
+          "output_tokens": 200
+        }
+      ],
+      "gateway_completions": []
+    },
+    "high": {
+      "path": "gateway",
+      "rps": 1.5,
+      "size": 200,
+      "summary": {
+        "sent": 30,
+        "delivered": 10,
+        "outcomes": {
+          "ok": 10,
+          "429/capacity": 20
+        },
+        "wall_p50_ms": 1540.3,
+        "wall_p95_ms": 1619.5,
+        "ttft_p50_ms": 57.7,
+        "ttft_p99_ms": 73.6,
+        "tps_p50": 135.04,
+        "rejection_p95_ms": 12.9,
+        "output_tokens_delivered": 2000
+      },
+      "model": {
+        "elapsed_s": 19.547,
+        "samples": 93,
+        "busy_max": 1,
+        "queued_max": 0,
+        "queued_samples": 0,
+        "busy_slot_seconds": 15.04,
+        "cpu_seconds": 10.109,
+        "samples_s_busy_queued": [
+          [
+            0.004,
+            0,
+            0
+          ],
+          [
+            0.217,
+            1,
+            0
+          ],
+          [
+            0.419,
+            1,
+            0
+          ],
+          [
+            0.623,
+            1,
+            0
+          ],
+          [
+            0.839,
+            1,
+            0
+          ],
+          [
+            1.056,
+            1,
+            0
+          ],
+          [
+            1.272,
+            1,
+            0
+          ],
+          [
+            1.49,
+            1,
+            0
+          ],
+          [
+            1.707,
+            0,
+            0
+          ],
+          [
+            1.909,
+            0,
+            0
+          ],
+          [
+            2.126,
+            1,
+            0
+          ],
+          [
+            2.343,
+            1,
+            0
+          ],
+          [
+            2.561,
+            1,
+            0
+          ],
+          [
+            2.779,
+            1,
+            0
+          ],
+          [
+            2.996,
+            1,
+            0
+          ],
+          [
+            3.199,
+            1,
+            0
+          ],
+          [
+            3.417,
+            1,
+            0
+          ],
+          [
+            3.619,
+            0,
+            0
+          ],
+          [
+            3.835,
+            0,
+            0
+          ],
+          [
+            4.052,
+            1,
+            0
+          ],
+          [
+            4.268,
+            1,
+            0
+          ],
+          [
+            4.484,
+            1,
+            0
+          ],
+          [
+            4.686,
+            1,
+            0
+          ],
+          [
+            4.901,
+            1,
+            0
+          ],
+          [
+            5.116,
+            1,
+            0
+          ],
+          [
+            5.334,
+            1,
+            0
+          ],
+          [
+            5.548,
+            1,
+            0
+          ],
+          [
+            5.763,
+            0,
+            0
+          ],
+          [
+            5.965,
+            0,
+            0
+          ],
+          [
+            6.182,
+            1,
+            0
+          ],
+          [
+            6.384,
+            1,
+            0
+          ],
+          [
+            6.588,
+            1,
+            0
+          ],
+          [
+            6.805,
+            1,
+            0
+          ],
+          [
+            7.022,
+            1,
+            0
+          ],
+          [
+            7.227,
+            1,
+            0
+          ],
+          [
+            7.43,
+            1,
+            0
+          ],
+          [
+            7.647,
+            0,
+            0
+          ],
+          [
+            7.85,
+            0,
+            0
+          ],
+          [
+            8.067,
+            1,
+            0
+          ],
+          [
+            8.269,
+            1,
+            0
+          ],
+          [
+            8.472,
+            1,
+            0
+          ],
+          [
+            8.676,
+            1,
+            0
+          ],
+          [
+            8.892,
+            1,
+            0
+          ],
+          [
+            9.109,
+            1,
+            0
+          ],
+          [
+            9.325,
+            1,
+            0
+          ],
+          [
+            9.541,
+            0,
+            0
+          ],
+          [
+            9.758,
+            0,
+            0
+          ],
+          [
+            9.973,
+            0,
+            0
+          ],
+          [
+            10.191,
+            1,
+            0
+          ],
+          [
+            10.394,
+            1,
+            0
+          ],
+          [
+            10.61,
+            1,
+            0
+          ],
+          [
+            10.829,
+            1,
+            0
+          ],
+          [
+            11.046,
+            1,
+            0
+          ],
+          [
+            11.249,
+            1,
+            0
+          ],
+          [
+            11.465,
+            1,
+            0
+          ],
+          [
+            11.682,
+            0,
+            0
+          ],
+          [
+            11.899,
+            0,
+            0
+          ],
+          [
+            12.114,
+            1,
+            0
+          ],
+          [
+            12.318,
+            1,
+            0
+          ],
+          [
+            12.52,
+            1,
+            0
+          ],
+          [
+            12.724,
+            1,
+            0
+          ],
+          [
+            12.94,
+            1,
+            0
+          ],
+          [
+            13.144,
+            1,
+            0
+          ],
+          [
+            13.347,
+            1,
+            0
+          ],
+          [
+            13.564,
+            0,
+            0
+          ],
+          [
+            13.769,
+            0,
+            0
+          ],
+          [
+            13.986,
+            0,
+            0
+          ],
+          [
+            14.201,
+            1,
+            0
+          ],
+          [
+            14.419,
+            1,
+            0
+          ],
+          [
+            14.636,
+            1,
+            0
+          ],
+          [
+            14.839,
+            1,
+            0
+          ],
+          [
+            15.041,
+            1,
+            0
+          ],
+          [
+            15.245,
+            1,
+            0
+          ],
+          [
+            15.462,
+            1,
+            0
+          ],
+          [
+            15.681,
+            0,
+            0
+          ],
+          [
+            15.896,
+            0,
+            0
+          ],
+          [
+            16.114,
+            1,
+            0
+          ],
+          [
+            16.331,
+            1,
+            0
+          ],
+          [
+            16.549,
+            1,
+            0
+          ],
+          [
+            16.765,
+            1,
+            0
+          ],
+          [
+            16.969,
+            1,
+            0
+          ],
+          [
+            17.187,
+            1,
+            0
+          ],
+          [
+            17.404,
+            1,
+            0
+          ],
+          [
+            17.607,
+            0,
+            0
+          ],
+          [
+            17.824,
+            0,
+            0
+          ],
+          [
+            18.04,
+            1,
+            0
+          ],
+          [
+            18.254,
+            1,
+            0
+          ],
+          [
+            18.457,
+            1,
+            0
+          ],
+          [
+            18.675,
+            1,
+            0
+          ],
+          [
+            18.893,
+            1,
+            0
+          ],
+          [
+            19.097,
+            1,
+            0
+          ],
+          [
+            19.314,
+            1,
+            0
+          ],
+          [
+            19.532,
+            1,
+            0
+          ]
+        ]
+      },
+      "records": [
+        {
+          "start_s": 0.001,
+          "wall_ms": 1558.6,
+          "status": 200,
+          "result": "ok",
+          "retry_after": null,
+          "input_tokens": 41,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "tokens_per_second": 133.69,
+          "ttft_ms": 56.7,
+          "usage_source": "usage"
+        },
+        {
+          "start_s": 0.667,
+          "wall_ms": 12.8,
+          "status": 429,
+          "result": "429/capacity",
+          "retry_after": "15",
+          "input_tokens": null,
+          "output_tokens": null,
+          "thinking_tokens": null,
+          "tokens_per_second": null,
+          "ttft_ms": null,
+          "usage_source": null
+        },
+        {
+          "start_s": 1.349,
+          "wall_ms": 9.4,
+          "status": 429,
+          "result": "429/capacity",
+          "retry_after": "15",
+          "input_tokens": null,
+          "output_tokens": null,
+          "thinking_tokens": null,
+          "tokens_per_second": null,
+          "ttft_ms": null,
+          "usage_source": null
+        },
+        {
+          "start_s": 2.001,
+          "wall_ms": 1521.7,
+          "status": 200,
+          "result": "ok",
+          "retry_after": null,
+          "input_tokens": 38,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "tokens_per_second": 136.48,
+          "ttft_ms": 54.0,
+          "usage_source": "usage"
+        },
+        {
+          "start_s": 2.667,
+          "wall_ms": 10.9,
+          "status": 429,
+          "result": "429/capacity",
+          "retry_after": "15",
+          "input_tokens": null,
+          "output_tokens": null,
+          "thinking_tokens": null,
+          "tokens_per_second": null,
+          "ttft_ms": null,
+          "usage_source": null
+        },
+        {
+          "start_s": 3.339,
+          "wall_ms": 9.4,
+          "status": 429,
+          "result": "429/capacity",
+          "retry_after": "15",
+          "input_tokens": null,
+          "output_tokens": null,
+          "thinking_tokens": null,
+          "tokens_per_second": null,
+          "ttft_ms": null,
+          "usage_source": null
+        },
+        {
+          "start_s": 4.004,
+          "wall_ms": 1561.4,
+          "status": 200,
+          "result": "ok",
+          "retry_after": null,
+          "input_tokens": 37,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "tokens_per_second": 133.23,
+          "ttft_ms": 57.7,
+          "usage_source": "usage"
+        },
+        {
+          "start_s": 4.668,
+          "wall_ms": 12.2,
+          "status": 429,
+          "result": "429/capacity",
+          "retry_after": "15",
+          "input_tokens": null,
+          "output_tokens": null,
+          "thinking_tokens": null,
+          "tokens_per_second": null,
+          "ttft_ms": null,
+          "usage_source": null
+        },
+        {
+          "start_s": 5.334,
+          "wall_ms": 10.5,
+          "status": 429,
+          "result": "429/capacity",
+          "retry_after": "15",
+          "input_tokens": null,
+          "output_tokens": null,
+          "thinking_tokens": null,
+          "tokens_per_second": null,
+          "ttft_ms": null,
+          "usage_source": null
+        },
+        {
+          "start_s": 6.009,
+          "wall_ms": 1534.3,
+          "status": 200,
+          "result": "ok",
+          "retry_after": null,
+          "input_tokens": 40,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "tokens_per_second": 136.03,
+          "ttft_ms": 61.2,
+          "usage_source": "usage"
+        },
+        {
+          "start_s": 6.679,
+          "wall_ms": 11.6,
+          "status": 429,
+          "result": "429/capacity",
+          "retry_after": "15",
+          "input_tokens": null,
+          "output_tokens": null,
+          "thinking_tokens": null,
+          "tokens_per_second": null,
+          "ttft_ms": null,
+          "usage_source": null
+        },
+        {
+          "start_s": 7.334,
+          "wall_ms": 9.4,
+          "status": 429,
+          "result": "429/capacity",
+          "retry_after": "15",
+          "input_tokens": null,
+          "output_tokens": null,
+          "thinking_tokens": null,
+          "tokens_per_second": null,
+          "ttft_ms": null,
+          "usage_source": null
+        },
+        {
+          "start_s": 8.003,
+          "wall_ms": 1541.7,
+          "status": 200,
+          "result": "ok",
+          "retry_after": null,
+          "input_tokens": 38,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "tokens_per_second": 135.04,
+          "ttft_ms": 57.8,
+          "usage_source": "usage"
+        },
+        {
+          "start_s": 8.672,
+          "wall_ms": 13.9,
+          "status": 429,
+          "result": "429/capacity",
+          "retry_after": "15",
+          "input_tokens": null,
+          "output_tokens": null,
+          "thinking_tokens": null,
+          "tokens_per_second": null,
+          "ttft_ms": null,
+          "usage_source": null
+        },
+        {
+          "start_s": 9.339,
+          "wall_ms": 9.4,
+          "status": 429,
+          "result": "429/capacity",
+          "retry_after": "15",
+          "input_tokens": null,
+          "output_tokens": null,
+          "thinking_tokens": null,
+          "tokens_per_second": null,
+          "ttft_ms": null,
+          "usage_source": null
+        },
+        {
+          "start_s": 10.004,
+          "wall_ms": 1519.1,
+          "status": 200,
+          "result": "ok",
+          "retry_after": null,
+          "input_tokens": 38,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "tokens_per_second": 136.87,
+          "ttft_ms": 54.0,
+          "usage_source": "usage"
+        },
+        {
+          "start_s": 10.671,
+          "wall_ms": 10.1,
+          "status": 429,
+          "result": "429/capacity",
+          "retry_after": "15",
+          "input_tokens": null,
+          "output_tokens": null,
+          "thinking_tokens": null,
+          "tokens_per_second": null,
+          "ttft_ms": null,
+          "usage_source": null
+        },
+        {
+          "start_s": 11.339,
+          "wall_ms": 11.7,
+          "status": 429,
+          "result": "429/capacity",
+          "retry_after": "15",
+          "input_tokens": null,
+          "output_tokens": null,
+          "thinking_tokens": null,
+          "tokens_per_second": null,
+          "ttft_ms": null,
+          "usage_source": null
+        },
+        {
+          "start_s": 12.005,
+          "wall_ms": 1525.7,
+          "status": 200,
+          "result": "ok",
+          "retry_after": null,
+          "input_tokens": 37,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "tokens_per_second": 136.54,
+          "ttft_ms": 57.2,
+          "usage_source": "usage"
+        },
+        {
+          "start_s": 12.675,
+          "wall_ms": 10.6,
+          "status": 429,
+          "result": "429/capacity",
+          "retry_after": "15",
+          "input_tokens": null,
+          "output_tokens": null,
+          "thinking_tokens": null,
+          "tokens_per_second": null,
+          "ttft_ms": null,
+          "usage_source": null
+        },
+        {
+          "start_s": 13.344,
+          "wall_ms": 10.6,
+          "status": 429,
+          "result": "429/capacity",
+          "retry_after": "15",
+          "input_tokens": null,
+          "output_tokens": null,
+          "thinking_tokens": null,
+          "tokens_per_second": null,
+          "ttft_ms": null,
+          "usage_source": null
+        },
+        {
+          "start_s": 14.014,
+          "wall_ms": 1612.6,
+          "status": 200,
+          "result": "ok",
+          "retry_after": null,
+          "input_tokens": 39,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "tokens_per_second": 130.22,
+          "ttft_ms": 73.6,
+          "usage_source": "usage"
+        },
+        {
+          "start_s": 14.681,
+          "wall_ms": 12.9,
+          "status": 429,
+          "result": "429/capacity",
+          "retry_after": "15",
+          "input_tokens": null,
+          "output_tokens": null,
+          "thinking_tokens": null,
+          "tokens_per_second": null,
+          "ttft_ms": null,
+          "usage_source": null
+        },
+        {
+          "start_s": 15.335,
+          "wall_ms": 12.6,
+          "status": 429,
+          "result": "429/capacity",
+          "retry_after": "15",
+          "input_tokens": null,
+          "output_tokens": null,
+          "thinking_tokens": null,
+          "tokens_per_second": null,
+          "ttft_ms": null,
+          "usage_source": null
+        },
+        {
+          "start_s": 16.003,
+          "wall_ms": 1619.5,
+          "status": 200,
+          "result": "ok",
+          "retry_after": null,
+          "input_tokens": 38,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "tokens_per_second": 129.06,
+          "ttft_ms": 66.1,
+          "usage_source": "usage"
+        },
+        {
+          "start_s": 16.668,
+          "wall_ms": 12.1,
+          "status": 429,
+          "result": "429/capacity",
+          "retry_after": "15",
+          "input_tokens": null,
+          "output_tokens": null,
+          "thinking_tokens": null,
+          "tokens_per_second": null,
+          "ttft_ms": null,
+          "usage_source": null
+        },
+        {
+          "start_s": 17.341,
+          "wall_ms": 11.0,
+          "status": 429,
+          "result": "429/capacity",
+          "retry_after": "15",
+          "input_tokens": null,
+          "output_tokens": null,
+          "thinking_tokens": null,
+          "tokens_per_second": null,
+          "ttft_ms": null,
+          "usage_source": null
+        },
+        {
+          "start_s": 18.007,
+          "wall_ms": 1540.3,
+          "status": 200,
+          "result": "ok",
+          "retry_after": null,
+          "input_tokens": 37,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "tokens_per_second": 135.39,
+          "ttft_ms": 59.8,
+          "usage_source": "usage"
+        },
+        {
+          "start_s": 18.673,
+          "wall_ms": 10.2,
+          "status": 429,
+          "result": "429/capacity",
+          "retry_after": "15",
+          "input_tokens": null,
+          "output_tokens": null,
+          "thinking_tokens": null,
+          "tokens_per_second": null,
+          "ttft_ms": null,
+          "usage_source": null
+        },
+        {
+          "start_s": 19.343,
+          "wall_ms": 10.2,
+          "status": 429,
+          "result": "429/capacity",
+          "retry_after": "15",
+          "input_tokens": null,
+          "output_tokens": null,
+          "thinking_tokens": null,
+          "tokens_per_second": null,
+          "ttft_ms": null,
+          "usage_source": null
+        }
+      ],
+      "gateway_completions": [
+        {
+          "status": 200,
+          "input_tokens": 41,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "ttft_ms": 56.7,
+          "total_ms": 1552.7,
+          "first_safe_delta_ms": null,
+          "stream": false,
+          "usage_source": "usage"
+        },
+        {
+          "status": 200,
+          "input_tokens": 38,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "ttft_ms": 54.0,
+          "total_ms": 1519.3,
+          "first_safe_delta_ms": null,
+          "stream": false,
+          "usage_source": "usage"
+        },
+        {
+          "status": 200,
+          "input_tokens": 37,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "ttft_ms": 57.7,
+          "total_ms": 1558.9,
+          "first_safe_delta_ms": null,
+          "stream": false,
+          "usage_source": "usage"
+        },
+        {
+          "status": 200,
+          "input_tokens": 40,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "ttft_ms": 61.2,
+          "total_ms": 1531.5,
+          "first_safe_delta_ms": null,
+          "stream": false,
+          "usage_source": "usage"
+        },
+        {
+          "status": 200,
+          "input_tokens": 38,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "ttft_ms": 57.8,
+          "total_ms": 1538.8,
+          "first_safe_delta_ms": null,
+          "stream": false,
+          "usage_source": "usage"
+        },
+        {
+          "status": 200,
+          "input_tokens": 38,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "ttft_ms": 54.0,
+          "total_ms": 1515.3,
+          "first_safe_delta_ms": null,
+          "stream": false,
+          "usage_source": "usage"
+        },
+        {
+          "status": 200,
+          "input_tokens": 37,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "ttft_ms": 57.2,
+          "total_ms": 1522.0,
+          "first_safe_delta_ms": null,
+          "stream": false,
+          "usage_source": "usage"
+        },
+        {
+          "status": 200,
+          "input_tokens": 39,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "ttft_ms": 73.6,
+          "total_ms": 1609.4,
+          "first_safe_delta_ms": null,
+          "stream": false,
+          "usage_source": "usage"
+        },
+        {
+          "status": 200,
+          "input_tokens": 38,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "ttft_ms": 66.1,
+          "total_ms": 1615.8,
+          "first_safe_delta_ms": null,
+          "stream": false,
+          "usage_source": "usage"
+        },
+        {
+          "status": 200,
+          "input_tokens": 37,
+          "output_tokens": 200,
+          "thinking_tokens": 0,
+          "ttft_ms": 59.8,
+          "total_ms": 1537.0,
+          "first_safe_delta_ms": null,
+          "stream": false,
+          "usage_source": "usage"
+        }
+      ]
+    }
+  },
+  "gateway_completions": [
+    {
+      "status": 200,
+      "input_tokens": 35,
+      "output_tokens": 2,
+      "thinking_tokens": 0,
+      "ttft_ms": 274.8,
+      "total_ms": 411.5,
+      "first_safe_delta_ms": null,
+      "stream": false,
+      "usage_source": "usage"
+    },
+    {
+      "status": 200,
+      "input_tokens": 41,
+      "output_tokens": 193,
+      "thinking_tokens": 0,
+      "ttft_ms": 67.4,
+      "total_ms": 1489.7,
+      "first_safe_delta_ms": null,
+      "stream": false,
+      "usage_source": "usage"
+    },
+    {
+      "status": 200,
+      "input_tokens": 39,
+      "output_tokens": 200,
+      "thinking_tokens": 0,
+      "ttft_ms": 51.5,
+      "total_ms": 1500.7,
+      "first_safe_delta_ms": null,
+      "stream": false,
+      "usage_source": "usage"
+    },
+    {
+      "status": 200,
+      "input_tokens": 38,
+      "output_tokens": 171,
+      "thinking_tokens": 0,
+      "ttft_ms": 51.7,
+      "total_ms": 1271.1,
+      "first_safe_delta_ms": null,
+      "stream": false,
+      "usage_source": "usage"
+    },
+    {
+      "status": 200,
+      "input_tokens": 38,
+      "output_tokens": 200,
+      "thinking_tokens": 0,
+      "ttft_ms": 48.6,
+      "total_ms": 1489.1,
+      "first_safe_delta_ms": null,
+      "stream": false,
+      "usage_source": "usage"
+    },
+    {
+      "status": 200,
+      "input_tokens": 38,
+      "output_tokens": 200,
+      "thinking_tokens": 0,
+      "ttft_ms": 49.7,
+      "total_ms": 1476.7,
+      "first_safe_delta_ms": null,
+      "stream": false,
+      "usage_source": "usage"
+    },
+    {
+      "status": 200,
+      "input_tokens": 38,
+      "output_tokens": 200,
+      "thinking_tokens": 0,
+      "ttft_ms": 49.6,
+      "total_ms": 1500.4,
+      "first_safe_delta_ms": null,
+      "stream": false,
+      "usage_source": "usage"
+    },
+    {
+      "status": 200,
+      "input_tokens": 37,
+      "output_tokens": 200,
+      "thinking_tokens": 0,
+      "ttft_ms": 52.8,
+      "total_ms": 1486.1,
+      "first_safe_delta_ms": null,
+      "stream": false,
+      "usage_source": "usage"
+    },
+    {
+      "status": 200,
+      "input_tokens": 37,
+      "output_tokens": 200,
+      "thinking_tokens": 0,
+      "ttft_ms": 49.2,
+      "total_ms": 1515.6,
+      "first_safe_delta_ms": null,
+      "stream": false,
+      "usage_source": "usage"
+    },
+    {
+      "status": 200,
+      "input_tokens": 37,
+      "output_tokens": 200,
+      "thinking_tokens": 0,
+      "ttft_ms": 48.8,
+      "total_ms": 1477.1,
+      "first_safe_delta_ms": null,
+      "stream": false,
+      "usage_source": "usage"
+    },
+    {
+      "status": 200,
+      "input_tokens": 40,
+      "output_tokens": 200,
+      "thinking_tokens": 0,
+      "ttft_ms": 48.8,
+      "total_ms": 1509.0,
+      "first_safe_delta_ms": null,
+      "stream": false,
+      "usage_source": "usage"
+    },
+    {
+      "status": 200,
+      "input_tokens": 41,
+      "output_tokens": 165,
+      "thinking_tokens": 0,
+      "ttft_ms": 52.2,
+      "total_ms": 1246.2,
+      "first_safe_delta_ms": null,
+      "stream": false,
+      "usage_source": "usage"
+    },
+    {
+      "status": 200,
+      "input_tokens": 39,
+      "output_tokens": 197,
+      "thinking_tokens": 0,
+      "ttft_ms": 55.5,
+      "total_ms": 1542.5,
+      "first_safe_delta_ms": null,
+      "stream": false,
+      "usage_source": "usage"
+    },
+    {
+      "status": 200,
+      "input_tokens": 41,
+      "output_tokens": 200,
+      "thinking_tokens": 0,
+      "ttft_ms": 56.7,
+      "total_ms": 1552.7,
+      "first_safe_delta_ms": null,
+      "stream": false,
+      "usage_source": "usage"
+    },
+    {
+      "status": 200,
+      "input_tokens": 38,
+      "output_tokens": 200,
+      "thinking_tokens": 0,
+      "ttft_ms": 54.0,
+      "total_ms": 1519.3,
+      "first_safe_delta_ms": null,
+      "stream": false,
+      "usage_source": "usage"
+    },
+    {
+      "status": 200,
+      "input_tokens": 37,
+      "output_tokens": 200,
+      "thinking_tokens": 0,
+      "ttft_ms": 57.7,
+      "total_ms": 1558.9,
+      "first_safe_delta_ms": null,
+      "stream": false,
+      "usage_source": "usage"
+    },
+    {
+      "status": 200,
+      "input_tokens": 40,
+      "output_tokens": 200,
+      "thinking_tokens": 0,
+      "ttft_ms": 61.2,
+      "total_ms": 1531.5,
+      "first_safe_delta_ms": null,
+      "stream": false,
+      "usage_source": "usage"
+    },
+    {
+      "status": 200,
+      "input_tokens": 38,
+      "output_tokens": 200,
+      "thinking_tokens": 0,
+      "ttft_ms": 57.8,
+      "total_ms": 1538.8,
+      "first_safe_delta_ms": null,
+      "stream": false,
+      "usage_source": "usage"
+    },
+    {
+      "status": 200,
+      "input_tokens": 38,
+      "output_tokens": 200,
+      "thinking_tokens": 0,
+      "ttft_ms": 54.0,
+      "total_ms": 1515.3,
+      "first_safe_delta_ms": null,
+      "stream": false,
+      "usage_source": "usage"
+    },
+    {
+      "status": 200,
+      "input_tokens": 37,
+      "output_tokens": 200,
+      "thinking_tokens": 0,
+      "ttft_ms": 57.2,
+      "total_ms": 1522.0,
+      "first_safe_delta_ms": null,
+      "stream": false,
+      "usage_source": "usage"
+    },
+    {
+      "status": 200,
+      "input_tokens": 39,
+      "output_tokens": 200,
+      "thinking_tokens": 0,
+      "ttft_ms": 73.6,
+      "total_ms": 1609.4,
+      "first_safe_delta_ms": null,
+      "stream": false,
+      "usage_source": "usage"
+    },
+    {
+      "status": 200,
+      "input_tokens": 38,
+      "output_tokens": 200,
+      "thinking_tokens": 0,
+      "ttft_ms": 66.1,
+      "total_ms": 1615.8,
+      "first_safe_delta_ms": null,
+      "stream": false,
+      "usage_source": "usage"
+    },
+    {
+      "status": 200,
+      "input_tokens": 37,
+      "output_tokens": 200,
+      "thinking_tokens": 0,
+      "ttft_ms": 59.8,
+      "total_ms": 1537.0,
+      "first_safe_delta_ms": null,
+      "stream": false,
+      "usage_source": "usage"
+    }
+  ]
+}

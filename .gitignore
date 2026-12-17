@@ -1,0 +1,17 @@
+.local/
+.aws/
+.DS_Store
+models/*
+!models/README.txt
+*.gguf
+*.pem
+*.key
+*.log
+tokens.json
+__pycache__/
+.pytest_cache/
+cdk/cdk.out/
+cdk/outputs*.json
+.env
+.env.*
+!.env.example

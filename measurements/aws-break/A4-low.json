@@ -1,0 +1,203 @@
+{
+  "trial": "A4-low",
+  "started": 1797455454.601398,
+  "ended": 1797455688.043817,
+  "aws_offset_s": 3.09,
+  "settings": {
+    "INFERENCE_SLOTS": "4",
+    "GLOBAL_CONCURRENCY": "4",
+    "INFERENCE_CTX": "8192",
+    "ENABLE_THINKING": "false",
+    "SAFETY_MODE": "input_output",
+    "USER_CONCURRENCY": "1"
+  },
+  "warmup": {
+    "sent": 0,
+    "wall": 0.8040332999989914,
+    "status": 200,
+    "slot": 7,
+    "result": "ok",
+    "ttft_ms": 461.7,
+    "tps": 16.37,
+    "tokens": 2,
+    "input_tokens": 35,
+    "thinking_tokens": 0,
+    "retry_after": null
+  },
+  "course_sha256": "18a5e680956adefd7f51deb818131ce1dd0d904aa84639a922ef4ace3b6e8449",
+  "summary": {
+    "sent": 12,
+    "delivered": 12,
+    "outcomes": {
+      "ok": 12
+    },
+    "wall_p50_ms": 12721.8,
+    "wall_p95_ms": 13822.0,
+    "ttft_p50_ms": 307.0,
+    "ttft_p99_ms": 356.2,
+    "tps_p50": 16.38,
+    "rejection_p95_ms": null,
+    "output_tokens_delivered": 2294
+  },
+  "data": {
+    "phase": "low",
+    "records": [
+      {
+        "sent": 0.0027244000011705793,
+        "wall": 11.462898400000995,
+        "status": 200,
+        "slot": 1,
+        "result": "ok",
+        "ttft_ms": 307.0,
+        "tps": 16.38,
+        "tokens": 181,
+        "input_tokens": 41,
+        "thinking_tokens": 0,
+        "retry_after": null
+      },
+      {
+        "sent": 20.014865400000417,
+        "wall": 12.844966000000568,
+        "status": 200,
+        "slot": 2,
+        "result": "ok",
+        "ttft_ms": 356.2,
+        "tps": 16.48,
+        "tokens": 200,
+        "input_tokens": 39,
+        "thinking_tokens": 0,
+        "retry_after": null
+      },
+      {
+        "sent": 40.00270390000151,
+        "wall": 9.138464399999066,
+        "status": 200,
+        "slot": 3,
+        "result": "ok",
+        "ttft_ms": 299.4,
+        "tps": 16.45,
+        "tokens": 143,
+        "input_tokens": 38,
+        "thinking_tokens": 0,
+        "retry_after": null
+      },
+      {
+        "sent": 60.00523679999969,
+        "wall": 12.641911099999561,
+        "status": 200,
+        "slot": 4,
+        "result": "ok",
+        "ttft_ms": 334.6,
+        "tps": 16.45,
+        "tokens": 200,
+        "input_tokens": 38,
+        "thinking_tokens": 0,
+        "retry_after": null
+      },
+      {
+        "sent": 80.01282469999933,
+        "wall": 12.853561500000069,
+        "status": 200,
+        "slot": 5,
+        "result": "ok",
+        "ttft_ms": 327.7,
+        "tps": 16.45,
+        "tokens": 200,
+        "input_tokens": 38,
+        "thinking_tokens": 0,
+        "retry_after": null
+      },
+      {
+        "sent": 100.01428339999984,
+        "wall": 12.721845399999438,
+        "status": 200,
+        "slot": 1,
+        "result": "ok",
+        "ttft_ms": 301.0,
+        "tps": 16.49,
+        "tokens": 200,
+        "input_tokens": 38,
+        "thinking_tokens": 0,
+        "retry_after": null
+      },
+      {
+        "sent": 120.00722880000103,
+        "wall": 13.104428800001187,
+        "status": 200,
+        "slot": 2,
+        "result": "ok",
+        "ttft_ms": 303.7,
+        "tps": 16.32,
+        "tokens": 200,
+        "input_tokens": 37,
+        "thinking_tokens": 0,
+        "retry_after": null
+      },
+      {
+        "sent": 140.00879239999995,
+        "wall": 12.660723299999518,
+        "status": 200,
+        "slot": 3,
+        "result": "ok",
+        "ttft_ms": 303.2,
+        "tps": 16.38,
+        "tokens": 200,
+        "input_tokens": 37,
+        "thinking_tokens": 0,
+        "retry_after": null
+      },
+      {
+        "sent": 160.00461480000013,
+        "wall": 12.943561000000045,
+        "status": 200,
+        "slot": 4,
+        "result": "ok",
+        "ttft_ms": 311.7,
+        "tps": 16.35,
+        "tokens": 200,
+        "input_tokens": 37,
+        "thinking_tokens": 0,
+        "retry_after": null
+      },
+      {
+        "sent": 180.01403130000108,
+        "wall": 13.822029099999781,
+        "status": 200,
+        "slot": 5,
+        "result": "ok",
+        "ttft_ms": 318.2,
+        "tps": 15.98,
+        "tokens": 200,
+        "input_tokens": 40,
+        "thinking_tokens": 0,
+        "retry_after": null
+      },
+      {
+        "sent": 200.01324229999955,
+        "wall": 11.128548500000761,
+        "status": 200,
+        "slot": 1,
+        "result": "ok",
+        "ttft_ms": 354.9,
+        "tps": 16.31,
+        "tokens": 170,
+        "input_tokens": 41,
+        "thinking_tokens": 0,
+        "retry_after": null
+      },
+      {
+        "sent": 220.00630570000067,
+        "wall": 13.265283199998521,
+        "status": 200,
+        "slot": 2,
+        "result": "ok",
+        "ttft_ms": 305.5,
+        "tps": 16.25,
+        "tokens": 200,
+        "input_tokens": 39,
+        "thinking_tokens": 0,
+        "retry_after": null
+      }
+    ]
+  }
+}

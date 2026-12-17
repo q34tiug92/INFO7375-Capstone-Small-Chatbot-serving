@@ -1,0 +1,4 @@
+-r ../services/gateway/requirements.txt
+-r ../cdk/requirements.txt
+pytest>=8
+moto[dynamodb]>=5,<6

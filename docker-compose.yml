@@ -1,0 +1,82 @@
+# Local development.
+#
+# DEFAULT (recommended on Apple Silicon): run llama-server natively with Metal,
+# and the gateway with Redis and DynamoDB Local in Docker. Generate public keys first:
+#   python scripts/local_auth.py
+#   brew install llama.cpp
+#   llama-server --model models/<FILE>.gguf --port 8080 --parallel 4 \
+#     --ctx-size 8192 --metrics --jinja
+#   docker compose up --build
+#
+# FULL (CPU inference in Docker, no exposed model port):
+#   python scripts/local_auth.py
+#   docker compose -f docker-compose.yml -f compose.local.yml --profile full up --build
+services:
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 1s
+      retries: 10
+  dynamodb-local:
+    image: amazon/dynamodb-local:latest
+    command: "-jar DynamoDBLocal.jar -inMemory -sharedDb -disableTelemetry"
+    healthcheck:
+      # An unsigned request returns HTTP 400 only after the emulator is listening.
+      test: ["CMD-SHELL", "test \"$$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/)\" = 400"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  gateway:
+    platform: linux/amd64
+    build: ./services/gateway
+    depends_on:
+      dynamodb-local:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./.local/public:/local-public:ro
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      APP_ENV: "local"
+      LOCAL_JWKS_PATH: "/local-public/jwks.json"
+      DYNAMODB_LOCAL_URL: "http://dynamodb-local:8000"
+      REDIS_URL: "redis://redis:6379/0"
+      INFERENCE_SLOTS: "4"
+      INFERENCE_CTX: "8192"
+      INFERENCE_URL: "http://host.docker.internal:8080"
+      INFERENCE_READ_TIMEOUT_S: "60"
+      SAFETY_MODE: "input_output"
+      ENABLE_THINKING: "false"
+      EMIT_METRICS: "false"
+      EXPOSE_DEBUG: "false"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health',timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  inference:
+    profiles: ["full"]
+    platform: linux/amd64
+    build: ./services/inference
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 3s
+      timeout: 2s
+      retries: 40
+      start_period: 15s
+    environment:
+      MODEL_PATH: "/models/model.gguf"   # rename or change to your file
+      LLAMA_PARALLEL: "4"
+      LLAMA_CTX: "8192"
+      LLAMA_THREADS: "4"
+    volumes:
+      - ./models:/models:ro

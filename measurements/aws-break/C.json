@@ -1,0 +1,91 @@
+{
+  "trial": "C",
+  "started": 1797455783.277322,
+  "ended": 1797455878.6070266,
+  "aws_offset_s": 3.177,
+  "settings": {
+    "INFERENCE_SLOTS": "4",
+    "GLOBAL_CONCURRENCY": "4",
+    "INFERENCE_CTX": "8192",
+    "ENABLE_THINKING": "false",
+    "SAFETY_MODE": "input_output",
+    "USER_CONCURRENCY": "1"
+  },
+  "warmup": null,
+  "course_sha256": "18a5e680956adefd7f51deb818131ce1dd0d904aa84639a922ef4ace3b6e8449",
+  "summary": {
+    "http_504": 2,
+    "ok": 2
+  },
+  "data": {
+    "course_idle_s": 15,
+    "records": [
+      {
+        "slot": 1,
+        "sent": 0.16611010000269744,
+        "stream": false,
+        "status": 504,
+        "wall": 16.111646299999848,
+        "result": "http_504",
+        "ttft_ms": null,
+        "tps": null,
+        "tokens": null,
+        "input_tokens": null,
+        "thinking_tokens": null,
+        "retry_after": null,
+        "success": false
+      },
+      {
+        "slot": 2,
+        "sent": 16.277841099999932,
+        "stream": false,
+        "status": 504,
+        "wall": 15.251736400001391,
+        "result": "http_504",
+        "ttft_ms": null,
+        "tps": null,
+        "tokens": null,
+        "input_tokens": null,
+        "thinking_tokens": null,
+        "retry_after": null,
+        "success": false
+      },
+      {
+        "slot": 3,
+        "sent": 31.529626900002768,
+        "stream": true,
+        "status": 200,
+        "headers_ms": 102.6,
+        "first_delta_ms": 161.7,
+        "deltas": 511,
+        "done": 1,
+        "errors": 0,
+        "invalid": false,
+        "tokens": 512,
+        "ttft_ms": 98.7,
+        "first_safe_delta_ms": 98.8,
+        "wall": 31.84702489999836,
+        "result": "ok",
+        "success": true
+      },
+      {
+        "slot": 4,
+        "sent": 63.37669780000215,
+        "stream": true,
+        "status": 200,
+        "headers_ms": 186.0,
+        "first_delta_ms": 193.9,
+        "deltas": 509,
+        "done": 1,
+        "errors": 0,
+        "invalid": false,
+        "tokens": 512,
+        "ttft_ms": 117.1,
+        "first_safe_delta_ms": 117.2,
+        "wall": 31.95058439999775,
+        "result": "ok",
+        "success": true
+      }
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+# Only the gateway has a published port. Keep credentials out of the images.
+secrets:
+  inference_key:
+    file: ./.local/inference.key
+services:
+  gateway:
+    secrets: [inference_key]
+    depends_on:
+      inference:
+        condition: service_healthy
+    environment:
+      INFERENCE_URL: "http://inference:8080"
+      LLAMA_API_KEY_FILE: "/run/secrets/inference_key"
+  inference:
+    secrets: [inference_key]
+    environment:
+      MODEL_PATH: "/models/Qwen3.5-2B-Q4_K_M.gguf"
+      LLAMA_ARG_API_KEY_FILE: "/run/secrets/inference_key"
