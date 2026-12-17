@@ -82,30 +82,21 @@ With `"stream": true`, the gateway sends server-sent events with `delta` chunks
 and one terminal `done` or `error` event. Only `/health` is public without a token.
 AWS disables debug routes.
 
-## The one formula for this week
+## Capacity estimates using Little's Law
+
+Each request occupies one inference slot during generation. Use the arrival
+rate in requests per second and the average time each request holds a slot
+at the target concurrency.
 
 ```
 slots_needed          = arrival_rate x seconds_per_request
 max_sustainable_rate  = slots / seconds_per_request
 ```
 
-Apply the Week 4 connection pool rule to generation time. One request holds
-one slot for its entire generation. On the CPU deployment, busy slots share
-the same vCPUs, so adding slots can increase per-request latency. Measure
-latency and aggregate throughput with [measure_throughput.py](scripts/measure_throughput.py).
-
-## Comparison with Week 4
-
-| Property | Week 4 Microservices | Capstone LLM Serving |
-|---|---|---|
-| Scarce resource | DB connections in a shared pool | Decode slots and vCPUs in llama-server |
-| Cost of one request | ~10-100 ms of a connection | ~5-30 s of a slot (measure yours) |
-| Example load test rates | 100/s collapse, 20/s containment | ~2/s collapse, ~0.3/s containment |
-| Unit of rate limiting | Requests | Tokens (one request can be 50 or 5,000) |
-| Primary instrument | Internal ALB latency per service | Slots busy vs queued, TTFT p99 |
-| Timeout risk | Long timeouts hold connections | ALB idle timeout cuts silent responses |
-| Cold start | Seconds (small image) | Model download + load before healthy |
-| Failure that stays up but is wrong | Payment 402s | Safety filter bypass |
+On the CPU deployment, busy slots share the same vCPUs, so adding slots can
+increase per-request latency. Measure latency and aggregate throughput with
+[measure_throughput.py](scripts/measure_throughput.py), then validate the
+estimated rate under sustained load.
 
 The bundled course files use [0.5 requests/s for collapse](load-test/load-test.yml#L19)
 and [0.05 requests/s for containment](load-test/load-test-containment.yml#L19).
