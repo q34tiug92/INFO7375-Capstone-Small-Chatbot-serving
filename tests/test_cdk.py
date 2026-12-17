@@ -78,6 +78,7 @@ def test_cloudfront_default_https_without_dns_or_certificate(default):
     assert "PublicAlbDns" not in outputs
 
 
+@pytest.mark.core
 def test_uncached_authorized_requests_and_streaming(default):
     config = one(default, "CloudFront::Distribution")[1]["DistributionConfig"]
     behavior = config["DefaultCacheBehavior"]
@@ -156,6 +157,7 @@ console.log(JSON.stringify(results));
     assert json.loads(output) == [403, "allowed", "allowed", "allowed", 403, 403]
 
 
+@pytest.mark.core
 def test_only_gateway_can_reach_private_backends(default):
     groups = resources(default, "EC2::SecurityGroup")
     assert not any(g["Properties"].get("SecurityGroupIngress") for g in groups.values())
@@ -215,6 +217,7 @@ def test_cognito_clients_match_gateway_roles(default):
         assert "CallbackURLs" not in props
 
 
+@pytest.mark.core
 def test_retention_and_conversation_schema(default, lab):
     table, props = one(default, "DynamoDB::Table")
     assert props["BillingMode"] == "PAY_PER_REQUEST"
@@ -227,6 +230,7 @@ def test_retention_and_conversation_schema(default, lab):
             assert item["DeletionPolicy"] == item["UpdateReplacePolicy"] == policy
 
 
+@pytest.mark.core
 def test_tls_and_secret_delivery(default):
     _, redis = one(default, "ElastiCache::ReplicationGroup")
     assert redis["TransitEncryptionEnabled"] and redis["AtRestEncryptionEnabled"]
@@ -282,6 +286,7 @@ def test_startup_order_and_private_routes(default):
     assert one(default, "ElastiCache::ReplicationGroup")[0] in gateway_dependencies
 
 
+@pytest.mark.core
 def test_gateway_and_inference_limits_stay_aligned(default, lab):
     for doc, slots, timeout in [(default, "4", "60"), (lab, "1", "15")]:
         gw, model = env(doc, "Gateway"), env(doc, "Inference")

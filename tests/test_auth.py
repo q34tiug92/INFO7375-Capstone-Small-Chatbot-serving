@@ -27,6 +27,7 @@ def test_local_configuration_fails_closed(monkeypatch):
         local_client()
 
 
+@pytest.mark.core
 def test_no_auth_or_invalid_bearer(client, token, upstream):
     assert client.get("/health").status_code == 200
     assert client.get("/debug/slots").status_code == 404
@@ -48,6 +49,7 @@ def test_openapi_marks_only_protected_routes(client):
                 assert operation["security"] == [{"HTTPBearer": []}]
 
 
+@pytest.mark.core
 def test_signed_but_invalid_claims(client, token, upstream):
     for claims in (
         {"exp": int(time.time()) - 2}, {"exp": None}, {"iss": "https://untrusted.invalid"},
@@ -60,6 +62,7 @@ def test_signed_but_invalid_claims(client, token, upstream):
     assert not upstream
 
 
+@pytest.mark.core
 def test_scope_is_exact_and_checked_before_inference_and_history(client, token, upstream):
     for scope in ("", "chat/read", "chat/send-extra", "prefixchat/send"):
         for stream in (True, False):
@@ -82,6 +85,7 @@ def test_single_owner_loses_missing_permissions_without_changing_identity(client
     assert client.delete(route, headers=bearer(token(scope="chat/delete"))).status_code == 204
 
 
+@pytest.mark.core
 def test_key_rotation_and_invalid_signatures(client, token, keypair, jwks, upstream):
     other, pub = new_key()
     old = token()
@@ -99,7 +103,11 @@ def test_key_rotation_and_invalid_signatures(client, token, keypair, jwks, upstr
     assert client.get(url, headers=bearer(new)).status_code == 503
 
 
-@pytest.mark.parametrize("failure,status", [("truncated", 502), ("conflict", 409), ("store", 503)])
+@pytest.mark.parametrize("failure,status", [
+    pytest.param("truncated", 502, marks=pytest.mark.core),
+    ("conflict", 409),
+    pytest.param("store", 503, marks=pytest.mark.core),
+])
 def test_failed_turn_is_not_committed_or_marked_done(client, token, monkeypatch, failure, status):
     headers = bearer(token())
     cid = client.post("/v1/chat", json=CHAT, headers=headers).json()["conversation_id"]

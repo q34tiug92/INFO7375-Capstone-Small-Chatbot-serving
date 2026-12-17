@@ -34,6 +34,7 @@ async def store():
         client.close()
 
 
+@pytest.mark.core
 async def test_same_id_is_partitioned_by_owner(store):
     await store.commit_turn("user:alice", "c1", 0, "Hello", "Hi Alice", "r1")
     for other in ("user:bob", "machine:alice"):
@@ -58,6 +59,7 @@ async def test_same_id_is_partitioned_by_owner(store):
     ])
 
 
+@pytest.mark.core
 async def test_one_winner_for_two_turns_based_on_same_history(store):
     await store.commit_turn("user:a", "x", 0, "one", "1", "a")
     version, _ = await store.load("user:a", "x")

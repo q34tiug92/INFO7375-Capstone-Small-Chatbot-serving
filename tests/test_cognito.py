@@ -62,6 +62,7 @@ def test_configuration_fails_closed(pool, monkeypatch, jwks):
     assert pool["calls"] == 0
 
 
+@pytest.mark.core
 def test_access_tokens_are_bound_to_pool_and_client_type(pool, keypair, token):
     verifier = auth.configured_verifier("aws")
     assert pool["calls"] == 0
@@ -95,6 +96,7 @@ def test_route_scope_and_machine_restrictions(pool, keypair):
         assert get(issue(keypair, token_use="id")).status_code == 401
 
 
+@pytest.mark.core
 def test_key_rotation_is_coalesced_and_rate_limited(pool, keypair):
     verifier = auth.configured_verifier("aws")
     old = issue(keypair)

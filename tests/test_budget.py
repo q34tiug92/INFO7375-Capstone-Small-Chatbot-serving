@@ -26,7 +26,9 @@ def conversation(turns):
     ]
 
 
-@pytest.mark.parametrize("turns,room", [(0, 0), (3, 3), (3, 0), (3, 2), (70, 15), (70, 48)])
+@pytest.mark.parametrize("turns,room", [
+    (0, 0), (3, 3), (3, 0), (3, 2), pytest.param(70, 15, marks=pytest.mark.core), (70, 48),
+])
 async def test_exact_fit_keeps_latest_full_turns(turns, room):
     messages = conversation(turns)
     candidates = []
@@ -57,6 +59,7 @@ async def test_exact_fit_keeps_latest_full_turns(turns, room):
     assert len(candidates) <= 10
 
 
+@pytest.mark.core
 async def test_oversize_rejects_instead_of_truncating_latest_question():
     def handler(request):
         if request.url.path == "/apply-template":
@@ -80,7 +83,9 @@ async def test_output_estimate_uses_raw_text_without_special_tokens():
         assert await count_output(client, BASE, "thinking and answer") == 3
 
 
-@pytest.mark.parametrize("fault", ["timeout", "bad_json", "missing_prompt", "bad_tokens", "503"])
+@pytest.mark.parametrize("fault", [
+    pytest.param("timeout", marks=pytest.mark.core), "bad_json", "missing_prompt", "bad_tokens", "503",
+])
 async def test_tokenizer_errors_fail_closed(fault):
     def handler(request):
         if fault == "timeout":

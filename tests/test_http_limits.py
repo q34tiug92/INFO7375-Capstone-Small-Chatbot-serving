@@ -32,6 +32,7 @@ def assert_rejected(response, reason, bucket=None):
     assert body["retry_after"] == int(response.headers["Retry-After"]) >= 1
 
 
+@pytest.mark.core
 def test_only_authenticated_authorized_attempts_spend_rpm(client, token, limits, upstream):
     limits(rpm=1)
     assert send(client, None, user_id="alice").status_code == 401
@@ -44,6 +45,7 @@ def test_only_authenticated_authorized_attempts_spend_rpm(client, token, limits,
     assert len(upstream) == 2
 
 
+@pytest.mark.core
 @pytest.mark.parametrize("bucket", ["input", "output"])
 def test_token_depletion_is_per_owner_across_new_sessions(client, token, limits, upstream, bucket):
     text = "word " * 60 if bucket == "input" else "hello"
@@ -57,6 +59,7 @@ def test_token_depletion_is_per_owner_across_new_sessions(client, token, limits,
     assert len(upstream) == 2
 
 
+@pytest.mark.core
 def test_prompt_larger_than_full_bucket_is_not_retryable(client, token, limits, upstream):
     limits(input_tpm=2)
     response = send(client, token(), "one two three", stream=True)
@@ -66,6 +69,7 @@ def test_prompt_larger_than_full_bucket_is_not_retryable(client, token, limits, 
     assert not upstream
 
 
+@pytest.mark.core
 def test_user_and_global_rejections_precede_sse_headers(client, token, limits, upstream):
     admission = limits(user_limit=1, global_limit=2)
     call = client.portal.call
@@ -82,7 +86,7 @@ def test_user_and_global_rejections_precede_sse_headers(client, token, limits, u
     call(admission.release, "user:bob", "second", 5, 2)
 
 
-@pytest.mark.parametrize("operation", ["check_rpm", "try_acquire"])
+@pytest.mark.parametrize("operation", ["check_rpm", pytest.param("try_acquire", marks=pytest.mark.core)])
 def test_redis_failure_refuses_generation(client, token, upstream, monkeypatch, operation):
     failure = AsyncMock(side_effect=RedisConnectionError("offline"))
     monkeypatch.setattr(client.app.state.admission, operation, failure)

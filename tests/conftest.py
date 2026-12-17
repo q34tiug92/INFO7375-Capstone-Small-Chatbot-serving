@@ -18,6 +18,27 @@ from local_auth import FULL_ACCESS, new_key, sign, write_json
 from local_services import local_redis
 
 
+def pytest_addoption(parser):
+    parser.addoption("--full", action="store_true", help="Run core and optional regressions")
+
+
+def pytest_collection_modifyitems(config, items):
+    """Only narrow broad suite runs. Respect explicit file, node and filter selections."""
+    if (config.getoption("full") or config.getoption("markexpr") or config.getoption("keyword")
+            or config.getoption("lf", default=False)
+            or any(arg.endswith(".py") or "::" in arg for arg in config.args)):
+        return
+    selected, optional = [], []
+    for item in items:
+        if item.path.is_relative_to(ROOT / "tests") and item.get_closest_marker("core") is None:
+            optional.append(item)
+        else:
+            selected.append(item)
+    if optional:
+        config.hook.pytest_deselected(items=optional)
+        items[:] = selected
+
+
 @pytest.fixture(scope="session")
 def redis_url():
     with local_redis() as url:

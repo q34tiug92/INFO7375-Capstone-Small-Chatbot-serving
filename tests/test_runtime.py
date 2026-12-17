@@ -51,6 +51,7 @@ def test_refuse_invalid_or_mixed_mode(aws, key, value):
         deployment(ALB, "input_output", False)
 
 
+@pytest.mark.core
 def test_aws_requires_private_model_and_safe_defaults(aws):
     assert deployment(ALB, "input_output", False) == ("aws", TABLE)
     for args in [(ALB, "off", False), (ALB, "input_output", True),
@@ -87,6 +88,7 @@ def test_aws_startup_failure_releases_clients(aws):
     db.create_table.assert_not_called()
 
 
+@pytest.mark.core
 def test_aws_lifecycle_chat_and_isolation(aws, keypair, token, redis_url):
     # Exercise the normal auth, quota and storage paths with a local Redis
     # transport, simulated pool and moto DynamoDB. No real AWS access.

@@ -50,6 +50,7 @@ def history(client, headers, conversation_id):
     return response.json()["messages"]
 
 
+@pytest.mark.core
 @pytest.mark.parametrize("stream", [False, True], ids=["json", "sse"])
 def test_foreign_conversation_cannot_be_read_extended_or_deleted(
     client, token, upstream, stream
@@ -88,6 +89,7 @@ def test_foreign_conversation_cannot_be_read_extended_or_deleted(
     assert len(upstream) == count
 
 
+@pytest.mark.core
 def test_interleaved_users_and_new_sessions_keep_separate_prompts(client, token, upstream):
     alice, bob = bearer(token("alice")), bearer(token("bob"))
     first = chat(client, alice, "Alice one")
@@ -128,7 +130,7 @@ def test_machine_and_human_with_same_identifier_are_distinct(client, token, upst
     "messages",
     [
         [{"role": "assistant", "content": "untrusted reply"}],
-        [user("old"), REPLY, user("new")],
+        pytest.param([user("old"), REPLY, user("new")], marks=pytest.mark.core),
         [user("first"), user("second")],
     ],
 )

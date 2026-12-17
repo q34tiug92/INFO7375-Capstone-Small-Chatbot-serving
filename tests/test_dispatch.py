@@ -17,6 +17,7 @@ def anyio_backend():
     return "asyncio"
 
 
+@pytest.mark.core
 @pytest.mark.parametrize("stream", [False, True])
 def test_lost_lease_cancels_upstream_and_does_not_commit(client, token, monkeypatch, stream):
     admission = client.app.state.admission

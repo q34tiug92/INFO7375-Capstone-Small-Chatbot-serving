@@ -40,6 +40,7 @@ async def denied(operation, reason, bucket=None):
     return error
 
 
+@pytest.mark.core
 async def test_two_gateways_share_four_slots_and_denied_users_keep_their_tokens(gateways):
     a, b = gateways(input_tpm=100, global_limit=4)
     users = [f"user:{i}" for i in range(16)]
@@ -60,6 +61,7 @@ async def test_two_gateways_share_four_slots_and_denied_users_keep_their_tokens(
     assert await a.active(users[j]) == (1, 4)
 
 
+@pytest.mark.core
 async def test_concurrent_requests_from_one_owner_leave_room_for_another(gateways):
     a, b = gateways(input_tpm=100, user_limit=1, global_limit=4)
     results = await asyncio.gather(*(
@@ -87,6 +89,7 @@ async def test_attempts_count_toward_rpm_even_when_user_busy(gateways):
     assert await a.active(BOB) == (0, 0)
 
 
+@pytest.mark.core
 async def test_actual_prompt_usage_replaces_estimate_exactly_once(gateways):
     a, b = gateways(input_tpm=100)
     await a.try_acquire(ALICE, "one", 75)
@@ -101,6 +104,7 @@ async def test_actual_prompt_usage_replaces_estimate_exactly_once(gateways):
     await b.try_acquire(BOB, "other", 100)
 
 
+@pytest.mark.core
 async def test_output_uses_cumulative_counts_and_settles_once(gateways):
     a, b = gateways(output_tpm=100)
     await a.try_acquire(ALICE, "one", 5)

@@ -206,7 +206,7 @@ S3 只参与模型启动。聊天请求始终经网关进入推理服务，网�
 
 **分开测量认证和推理。** 在压测计时前取令牌，按身份缓存并在过期前更新，网关仍逐请求验签。[场景脚本的地址拼接](../capstone-llm-serving-new/scripts/break_scenarios.py#L107) 改为读取完整服务 URL，远端使用 HTTPS。[流式测试](../capstone-llm-serving-new/scripts/break_scenarios.py#L211) 先检查 HTTP 状态再解析 SSE，分别统计 401、403 和 429，避免把拒绝记成模型断流。
 
-**本地验收记录**　[自动化回归](tests/) 共 139 项通过。在此前 107 项基础上新增 32 项[验签](tests/test_cognito.py)、[数据连接](tests/test_aws_data.py)与[环境切换](tests/test_runtime.py)测试。[双用户联调](scripts/test_local_isolation.py)中，Alice 与 Bob 并发续聊均召回本人的标签，各自保存四条消息。交叉读取、续聊和删除均被拒绝。
+**本地验收记录**　[自动化回归](tests/) 默认执行 60 项核心用例，另有 219 项扩展用例。完整的 279 项保留了[验签](tests/test_cognito.py)、[数据连接](tests/test_aws_data.py)与[环境切换](tests/test_runtime.py)等专项检查。见[分组选取依据与运行方式](RUNBOOK.md#pytest-回归测试)。[双用户联调](scripts/test_local_isolation.py)中，Alice 与 Bob 并发续聊均召回本人的标签，各自保存四条消息。交叉读取、续聊和删除均被拒绝。
 
 | 实验 | 本机实测 |
 |---|---|

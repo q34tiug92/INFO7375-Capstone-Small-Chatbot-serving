@@ -23,6 +23,10 @@
 > The [AWS fault experiments](measurements/aws-break/RESULTS.md) cover course scenarios A–F,
 > including ALB timeouts, scale-out delay and the impact of thinking on visible replies.
 
+From the project root with `.design` active, run `python -m pytest -q` for the 60 core cases,
+`python -m pytest -q -m "not core"` for the other 219, or `python -m pytest -q --full` for all 279.
+These [local regression tests](RUNBOOK.md#pytest-回归测试) use Docker Redis and offline CDK synthesis.
+
 This course project serves Qwen3.5-2B (Q4_K_M GGUF) on CPU with llama.cpp and a FastAPI gateway.
 
 ## Architecture

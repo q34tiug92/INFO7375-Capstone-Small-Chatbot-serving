@@ -60,6 +60,7 @@ def test_invalid_partition(settings):
         Limits(**settings)
 
 
+@pytest.mark.core
 @pytest.mark.anyio
 async def test_atomic_long_limit_does_not_charge_rejected_users(pair):
     a, b = pair(input_tpm=1024)
@@ -80,6 +81,7 @@ async def test_atomic_long_limit_does_not_charge_rejected_users(pair):
     await b.try_acquire(users[(winner + 1) % len(users)], "retry", 1024)
 
 
+@pytest.mark.core
 @pytest.mark.anyio
 async def test_short_reserve_caps_longs_but_short_can_use_the_whole_shared_model(pair):
     a, b = pair(short_reserve=2, long_limit=4)
@@ -95,6 +97,7 @@ async def test_short_reserve_caps_longs_but_short_can_use_the_whole_shared_model
     await refused(a.try_acquire("short:4", "job", 33), None)
 
 
+@pytest.mark.core
 @pytest.mark.anyio
 async def test_dedicated_model_reserves_physical_capacity_in_both_directions(pair):
     a, b = pair(global_limit=4, long_limit=3, dedicated_long_slots=1)
@@ -116,6 +119,7 @@ async def test_one_slot_can_serve_either_class(pair):
     await b.try_acquire("short", "second", 40)
 
 
+@pytest.mark.core
 @pytest.mark.anyio
 async def test_renewal_extends_all_memberships_then_crash_frees_long_slot(pair):
     a, b = pair()
@@ -161,6 +165,7 @@ async def test_incomplete_membership_fails_closed_and_settles_once(pair, legacy)
     assert await b.active("b") == (1, 1)
 
 
+@pytest.mark.core
 def test_long_request_rejected_before_sse_headers_short_request_still_works(
         client, token, upstream, monkeypatch):
     admission = client.app.state.admission

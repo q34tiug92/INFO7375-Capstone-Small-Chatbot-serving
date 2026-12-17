@@ -17,6 +17,7 @@ def test_derive_live_settings_from_course():
     assert lab.expected("D", teacher)["SAFETY_MODE"] == "input_output"
 
 
+@pytest.mark.core
 def test_reject_other_stack_before_resource_change():
     runner = object.__new__(lab.Lab)
     runner.run = "aws-break-test"

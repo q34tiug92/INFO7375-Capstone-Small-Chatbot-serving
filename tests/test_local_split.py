@@ -107,6 +107,7 @@ def test_busy_long_port_aborts_before_auth_and_before_spawn(runner):
     local.local_auth.main.assert_not_called()
 
 
+@pytest.mark.core
 def test_long_warmup_precedes_gateway_and_reports_only_counts(runner):
     children, _, probe = runner
     metrics = []

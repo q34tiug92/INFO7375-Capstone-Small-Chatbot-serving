@@ -58,6 +58,7 @@ def test_streamed_initials_match_all_audited_line_breaks(separator):
             assert guard.feed(char) == ""
 
 
+@pytest.mark.core
 def test_stream_buffers_are_request_local_and_flush_clean_text():
     a, b = POLICY.new_output(), POLICY.new_output()
     assert a.feed("Item: BLUE") == "Item: "

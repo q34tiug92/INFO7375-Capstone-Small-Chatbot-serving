@@ -8,6 +8,7 @@ from break_local import clock, result, summary
 from break_local_c import _summarize
 
 
+@pytest.mark.core
 def test_latency_and_delivery_use_different_denominators():
     rows = []
     for status, payload in [

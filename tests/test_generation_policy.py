@@ -84,7 +84,11 @@ def events(response):
     return [json.loads(s[5:]) for s in response.text.splitlines() if s.startswith("data:")]
 
 
-@pytest.mark.parametrize("size,limit", [(16, 0), (200, 64), (512, 64)])
+@pytest.mark.parametrize("size,limit", [
+    pytest.param(16, 0, marks=pytest.mark.core),
+    pytest.param(200, 64, marks=pytest.mark.core),
+    (512, 64),
+])
 def test_effective_template_matches_generation_and_output_accounting(client, token, monkeypatch, size, limit):
     monkeypatch.setattr(main, "ENABLE_THINKING", True)
     payloads = install_model(monkeypatch, total=min(size, 92))
@@ -106,6 +110,7 @@ def test_effective_template_matches_generation_and_output_accounting(client, tok
     assert "HIDDEN_SAMPLE" not in history.text and "Complete." in history.text
 
 
+@pytest.mark.core
 @pytest.mark.parametrize("stream", [False, True])
 def test_empty_length_is_distinct_failure_and_cannot_commit(client, token, monkeypatch, stream):
     monkeypatch.setattr(main, "ENABLE_THINKING", True)
@@ -125,7 +130,7 @@ def test_empty_length_is_distinct_failure_and_cannot_commit(client, token, monke
     assert client.portal.call(client.app.state.admission.active, "user:alice") == (0, 0)
 
 
-@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize("stream", [False, pytest.param(True, marks=pytest.mark.core)])
 def test_length_with_visible_output_marked_truncated(client, token, monkeypatch, stream):
     monkeypatch.setattr(main, "ENABLE_THINKING", True)
     install_model(monkeypatch, text="A short partial", reason="length", total=200)
@@ -138,12 +143,14 @@ def test_length_with_visible_output_marked_truncated(client, token, monkeypatch,
     assert data["output_tokens"] == 200
 
 
+@pytest.mark.core
 def test_upstream_empty_stop_is_not_budget_exhaustion(client, token, monkeypatch):
     install_model(monkeypatch, text="", reason="stop", total=1)
     response = send(client, token, max_tokens=200)
     assert response.status_code == 502 and response.json()["error"] == "upstream"
 
 
+@pytest.mark.core
 def test_failed_budget_still_charges_output_without_storing_hidden_text(client, token, monkeypatch):
     admission = client.app.state.admission
     monkeypatch.setattr(admission, "limits", replace(admission.limits, output_tpm=1))
@@ -160,6 +167,7 @@ def test_failed_budget_still_charges_output_without_storing_hidden_text(client, 
     assert complete["finish_reason"] == "length" and not complete["truncated"]
 
 
+@pytest.mark.core
 def test_guidance_does_not_displace_a_valid_current_question(client, token, monkeypatch):
     monkeypatch.setattr(main, "ENABLE_THINKING", True)
     monkeypatch.setattr(main, "CONTEXT_PER_SLOT", 224)
@@ -173,6 +181,7 @@ def test_guidance_does_not_displace_a_valid_current_question(client, token, monk
     assert send(client, token, prompt="word " * 75, max_tokens=200).status_code == 422
 
 
+@pytest.mark.core
 def test_routing_uses_fitted_prompt_and_history(client, token, monkeypatch):
     admission = client.app.state.admission
     monkeypatch.setattr(admission, "limits", replace(admission.limits, dedicated_long_slots=1,

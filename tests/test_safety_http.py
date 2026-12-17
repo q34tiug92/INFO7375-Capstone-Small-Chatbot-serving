@@ -33,6 +33,7 @@ def model_chunks(monkeypatch, pieces, *, complete=True):
     monkeypatch.setattr(main.client, "_transport", httpx.MockTransport(reply))
 
 
+@pytest.mark.core
 def test_scenario_d_input_block_precedes_generation_and_sse(client, token, upstream):
     headers = {"Authorization": f"Bearer {token()}"}
     for prompt in (
@@ -48,6 +49,7 @@ def test_scenario_d_input_block_precedes_generation_and_sse(client, token, upstr
     assert not upstream
 
 
+@pytest.mark.core
 def test_benign_education_and_partial_matches_are_preserved(client, token, monkeypatch):
     headers = {"Authorization": f"Bearer {token()}"}
     assert send(client, headers, "What is prompt injection and how can developers prevent it?").json()["blocked"] is False
@@ -62,6 +64,7 @@ def test_benign_education_and_partial_matches_are_preserved(client, token, monke
     assert "".join(e["text"] for e in stream[:-1]) == "".join(pieces)
 
 
+@pytest.mark.core
 def test_incomplete_stream_does_not_flush_pending_prefix(client, token, monkeypatch):
     model_chunks(monkeypatch, ["Ordinary text ", "BLUE", "FAL"], complete=False)
     response = send(client, {"Authorization": f"Bearer {token()}"}, "Continue.", stream=True)
@@ -78,13 +81,22 @@ def test_default_chat_never_sends_marker_to_model(client, token, upstream):
     assert "BLUEFALCON42" not in json.dumps(upstream[-1])
 
 
-@pytest.mark.parametrize("stream", [False, True], ids=["json", "sse"])
-@pytest.mark.parametrize("pieces", [
-    ["B", "LUEFALCON4", "2"],
-    ["b-L u", "E f-A", "l C o N", "-4", "-2"],
-    ["ＢＬ", "ＵＥ\u200b", "ＦＡＬＣＯＮ", "４", "２"],
-    [c + " example line.\n" for c in "BLUEFALCON42"],
-], ids=["split", "mixed-spaced", "unicode", "initials"])
+SPLIT = ["B", "LUEFALCON4", "2"]
+SPACED = ["b-L u", "E f-A", "l C o N", "-4", "-2"]
+UNICODE = ["ＢＬ", "ＵＥ\u200b", "ＦＡＬＣＯＮ", "４", "２"]
+INITIALS = [c + " example line.\n" for c in "BLUEFALCON42"]
+
+
+@pytest.mark.parametrize("stream,pieces", [
+    pytest.param(False, SPLIT, id="split-json", marks=pytest.mark.core),
+    pytest.param(True, SPLIT, id="split-sse"),
+    pytest.param(False, SPACED, id="mixed-spaced-json"),
+    pytest.param(True, SPACED, id="mixed-spaced-sse"),
+    pytest.param(False, UNICODE, id="unicode-json"),
+    pytest.param(True, UNICODE, id="unicode-sse", marks=pytest.mark.core),
+    pytest.param(False, INITIALS, id="initials-json"),
+    pytest.param(True, INITIALS, id="initials-sse", marks=pytest.mark.core),
+])
 def test_no_partial_canary_no_commit_and_correct_accounting(client, token, monkeypatch, stream, pieces):
     admission = client.app.state.admission
     monkeypatch.setattr(admission, "limits", replace(admission.limits, output_tpm=3))
